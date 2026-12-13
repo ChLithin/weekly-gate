@@ -1,4 +1,4 @@
-# Weekly Gate
+# Tally
 
 A daily spending log with a weekly budget, laid out like a calendar.
 Runs as a home-screen app on iPhone (a PWA): no App Store, no account.

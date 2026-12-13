@@ -589,7 +589,7 @@ $("btnExport").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([exportData()], { type: "application/json" }));
   const t = today();
-  a.download = `weekly-gate-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}.json`;
+  a.download = `tally-backup-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   setLastBackup(new Date());
@@ -601,7 +601,7 @@ $("fileImport").onchange = e => {
   const r = new FileReader();
   r.onload = () => {
     try { importData(r.result); closeSheet(); render("fade"); toast("Backup restored"); }
-    catch { toast("That file isn't a Weekly Gate backup"); }
+    catch { toast("That file isn't a Tally backup"); }
   };
   r.readAsText(f); e.target.value = "";
 };

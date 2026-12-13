@@ -1,16 +1,17 @@
 // Always ask the server for the latest copy (revalidating past the browser's
 // HTTP cache, which GitHub Pages sets to 10 minutes), and fall back to the
 // saved copy when offline. This keeps the page, styles and script in step.
-const CACHE = "weekly-gate-v6";
+const CACHE = "tally-v7";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/style.css?v=6",
-  "./js/storage.js?v=6",
-  "./js/app.js?v=6",
-  "./js/pay.js?v=6",
+  "./css/style.css?v=7",
+  "./js/storage.js?v=7",
+  "./js/app.js?v=7",
+  "./js/pay.js?v=7",
   "./icons/icon-192.png",
+  "./icons/apple-touch-icon.png",
   "./icons/icon-512.png"
 ];
 
