@@ -1,6 +1,6 @@
 // storage.js — entries, config, date math. Everything lives in localStorage.
 
-const KEY = { CONFIG: "wg2_config", ENTRIES: "wg2_entries", MIGRATED: "wg2_migrated" };
+const KEY = { CONFIG: "wg2_config", ENTRIES: "wg2_entries", MIGRATED: "wg2_migrated", BACKUP: "wg2_last_backup" };
 
 // kind: "food" | "personal" come out of the weekly budget; "other" never does.
 const DEFAULT_CONFIG = {
@@ -134,6 +134,8 @@ function migrateOldData() {
 }
 
 // ── Backup ──
+function getLastBackup() { const v = localStorage.getItem(KEY.BACKUP); return v ? new Date(v) : null; }
+function setLastBackup(d) { localStorage.setItem(KEY.BACKUP, d.toISOString()); }
 function exportData() {
   return JSON.stringify({ app: "weekly-gate", version: 2, config: getConfig(), entries: getEntries(), exportedAt: new Date().toISOString() }, null, 2);
 }
