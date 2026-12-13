@@ -42,12 +42,6 @@ let lastToday = today();
 
 // ── Navigation ──
 function clampToToday(d) { return d > today() ? today() : d; }
-function isCurrentPeriod() {
-  const t = today();
-  if (mode === "day") return sameDay(cursor, t);
-  if (mode === "month") return cursor.getFullYear() === t.getFullYear() && cursor.getMonth() === t.getMonth();
-  return cursor.getFullYear() === t.getFullYear();
-}
 function canGoNext() {
   const t = today();
   if (mode === "day") return cursor < t;
@@ -78,7 +72,8 @@ function openMonth(y, m) {
 
 $("btnPrev").onclick = () => step(-1);
 $("btnNext").onclick = () => step(1);
-$("btnToday").onclick = () => { cursor = today(); render("fade"); };
+// Today always lands on today's Day view, from any level
+$("btnToday").onclick = () => { cursor = today(); mode = "day"; render("fade"); };
 $("btnUp").onclick = () => setMode(mode === "day" ? "month" : "year");
 document.addEventListener("keydown", e => {
   if (openSheetEl || e.target.matches("input, select, textarea")) return;
@@ -136,7 +131,7 @@ function renderHeader() {
   $("btnUp").setAttribute("aria-label", up ? "Show " + up : "");
   $("titleMain").textContent = main;
   $("titleSub").textContent = sub;
-  $("btnToday").hidden = isCurrentPeriod();
+  $("btnToday").hidden = mode === "day" && sameDay(cursor, t);
   $("btnNext").disabled = !canGoNext();
 }
 
