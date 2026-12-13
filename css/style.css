@@ -134,31 +134,59 @@ svg { display: block; }
 .empty { text-align: center; color: var(--ink-2); font-size: 15px; padding: 36px 20px; line-height: 1.5; }
 .empty b { color: var(--ink); font-weight: 600; }
 
-/* Period hero (Month / Year) */
-.p-hero { padding: 4px 4px 8px; }
-.p-label { font-size: 15px; color: var(--ink-2); }
-.p-amt { font-family: var(--num); font-size: 48px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.05; margin: 4px 0 2px; }
-.p-amt .cur { font-size: .5em; font-weight: 600; color: var(--ink-3); vertical-align: .64em; margin-right: .1em; }
-.p-sub { font-size: 15px; color: var(--ink-2); }
-.mix { margin: 16px 0 4px; }
-.mix-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
-.mix-bar i { display: block; height: 100%; }
-.mix-bar .f { background: var(--food); } .mix-bar .p { background: var(--personal); } .mix-bar .o { background: var(--other); }
-.mix-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 14px; color: var(--ink-2); }
-.mix-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.mix-legend b { color: var(--ink); font-weight: 600; font-family: var(--num); }
+/* ── Calendar views (Month / Year), like iPhone Calendar ── */
+#view { position: relative; }
+#app.cal .titlebar { display: none; }
+#app.cal #view { padding-top: 0; }
 
-.wk { display: flex; justify-content: space-between; align-items: baseline; margin: 26px 4px 8px; font-size: 14px; color: var(--ink-2); }
-.wk-amt { font-family: var(--num); font-weight: 600; color: var(--ink-2); }
-.wk-amt.over { color: var(--over); }
-.dayrow .dn { width: 28px; text-align: center; font-family: var(--num); font-weight: 600; font-size: 20px; flex: none; }
-.dayrow.today .dn, .dayrow.today .title { color: var(--food); }
+/* Month: weekday row pinned while months scroll */
+.wkdays {
+  position: sticky; top: 0; z-index: 3; background: var(--bg);
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 -16px; padding: 6px 16px 8px; border-bottom: 0.5px solid var(--sep);
+  font-size: 13px; font-weight: 500; color: var(--ink-2); text-align: center;
+}
+.mon { padding-top: 22px; }
+.mon-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 8px; }
+.mon-name { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.mon-name.cur { color: var(--personal); }
+.mon-y { color: var(--ink-3); font-weight: 600; }
+.mon-total { font-family: var(--num); font-weight: 600; font-size: 16px; color: var(--ink-2); }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cell { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 6px; min-height: 58px; border-top: 0.5px solid var(--sep); }
+.cell.blank { border-top-color: transparent; }
+.cn { width: 32px; height: 32px; line-height: 32px; border-radius: 16px; text-align: center; font-size: 18px; font-family: var(--num); font-variant-numeric: tabular-nums; transition: background .15s; }
+.ca { font-size: 11px; line-height: 14px; height: 14px; font-family: var(--num); font-weight: 600; color: var(--ink-2); }
+button.cell:active .cn { background: var(--fill-2); }
+.cell.today .cn { background: var(--btn); color: var(--on-btn); font-weight: 700; }
+.cell.sel .cn { box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 600; }
+.cell.fut .cn { color: var(--ink-3); }
+
+/* Year: 12 mini months, days shaded by how much you spent */
+.yr { padding-top: 10px; }
+.yr + .yr { padding-top: 28px; }
+.yr-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 14px; padding-bottom: 8px; border-bottom: 0.5px solid var(--sep); }
+.yr-name { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+.yr-name.cur { color: var(--personal); }
+.yr-total { font-family: var(--num); font-weight: 600; font-size: 17px; color: var(--ink-2); }
+.yr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; }
+.mini { display: flex; flex-direction: column; justify-content: flex-start; align-self: start; text-align: left; border-radius: 10px; }
+.mini:active { background: var(--fill); }
+.mini.fut { opacity: .35; }
+.mini-name { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.mini-name.cur { color: var(--personal); }
+.mini-total { font-size: 11px; line-height: 14px; height: 14px; margin: 1px 0 5px; font-family: var(--num); font-weight: 600; color: var(--ink-2); }
+.mini-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 1px; }
+.mini-grid span { font-size: 9px; line-height: 14px; height: 14px; text-align: center; border-radius: 7px; font-family: var(--num); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.mini-grid .h { background: color-mix(in srgb, var(--personal) calc(var(--a) * 100%), transparent); color: var(--ink); }
+.mini-grid .h.hi { color: #fff; }
+.mini-grid .t { background: var(--btn); color: var(--on-btn); }
 
 /* ── Add button ── */
 .add-btn {
   position: fixed; left: 50%; bottom: calc(20px + var(--safe-bottom)); transform: translateX(-50%);
   display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 30px; border-radius: 28px;
-  background: var(--btn); color: var(--on-btn); font-weight: 600; font-size: 17px;
+  background: var(--btn); color: var(--on-btn); font-weight: 600; font-size: 17px; white-space: nowrap;
   box-shadow: 0 10px 30px rgba(0,0,0,.2);
   transition: transform .3s var(--ease), opacity .2s;
 }
