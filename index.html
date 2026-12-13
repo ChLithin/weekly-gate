@@ -4,58 +4,59 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1"/>
 <meta name="theme-color" content="#0B0B0F" media="(prefers-color-scheme: dark)"/>
-<meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
 <title>Tally</title>
 <meta name="apple-mobile-web-app-title" content="Tally"/>
 <meta name="application-name" content="Tally"/>
 <link rel="manifest" href="manifest.json"/>
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7"/>
-<link rel="icon" type="image/png" href="icons/icon-192.png?v=7"/>
-<link rel="stylesheet" href="css/style.css?v=7"/>
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=8"/>
+<link rel="icon" type="image/png" href="icons/icon-192.png?v=8"/>
+<link rel="stylesheet" href="css/style.css?v=8"/>
 </head>
 <body>
 <div id="app">
-  <header class="top">
-    <div class="seg" id="modeSeg" role="tablist">
-      <button data-mode="day" class="on" role="tab" aria-selected="true">Day</button>
-      <button data-mode="month" role="tab" aria-selected="false">Month</button>
-      <button data-mode="year" role="tab" aria-selected="false">Year</button>
+  <!-- Navigation: zoom out like iPhone Calendar (Day → Month → Year) -->
+  <header class="nav">
+    <button class="back" id="btnUp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span id="upLabel"></span></button>
+    <div class="nav-right">
+      <button class="pill-btn" id="btnToday">Today</button>
+      <button class="icon-btn" id="btnSettings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
     </div>
-    <button class="icon-btn" id="btnSettings" aria-label="Settings">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-    </button>
   </header>
 
-  <nav class="datenav">
-    <button class="icon-btn" id="btnPrev" aria-label="Previous">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-    </button>
-    <button class="datetitle" id="btnTitle" aria-label="Go to today"><span id="titleMain"></span><span id="titleSub"></span></button>
-    <button class="icon-btn" id="btnNext" aria-label="Next">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-    </button>
-  </nav>
+  <div class="titlebar">
+    <div class="tb-text">
+      <h1 id="titleMain"></h1>
+      <p id="titleSub"></p>
+    </div>
+    <div class="tb-arrows">
+      <button class="icon-btn" id="btnPrev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="icon-btn" id="btnNext" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
 
   <main id="view"></main>
 
-  <button class="add-btn" id="btnAdd">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  <button class="add-btn" id="btnAdd" aria-label="Add spending">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     <span id="addLabel">Add</span>
   </button>
 </div>
 
 <div class="scrim" id="scrim"></div>
 
-<!-- Add / edit entry -->
+<!-- Add / edit -->
 <section class="sheet" id="entrySheet" aria-modal="true" role="dialog" aria-labelledby="entryTitle">
   <div class="sheet-top">
     <div class="grabber"></div>
     <div class="sheet-head">
       <button class="text-btn" data-close>Cancel</button>
       <div class="sheet-title"><h2 id="entryTitle">Add</h2><span id="entrySub"></span></div>
-      <button class="text-btn strong" id="btnSave">Save</button>
+      <span class="head-spacer"></span>
     </div>
   </div>
 
@@ -64,40 +65,34 @@
     <input id="fAmount" type="text" inputmode="decimal" enterkeyhint="next" placeholder="0" autocomplete="off" aria-label="Amount"/>
   </div>
 
-  <div class="seg wide" id="fKindSeg">
-    <button data-kind="weekly" class="on">Weekly budget</button>
-    <button data-kind="other">Other</button>
+  <div class="cats" id="fCats" role="radiogroup" aria-label="Category">
+    <button class="cat food" data-cat="food" role="radio"><span class="cat-name"><span class="dot"></span><span id="cFoodName"></span></span><span class="cat-left" id="cFoodLeft"></span></button>
+    <button class="cat personal" data-cat="personal" role="radio"><span class="cat-name"><span class="dot"></span><span id="cPersonalName"></span></span><span class="cat-left" id="cPersonalLeft"></span></button>
+    <button class="cat other" data-cat="other" role="radio"><span class="cat-name"><span class="dot"></span>Other</span><span class="cat-left">Not in budget</span></button>
   </div>
 
-  <div class="split-pick" id="fSplit">
-    <button data-split="food" class="split food on"><span class="dot"></span><span class="split-name" id="fSplitFoodName"></span><span class="split-left" id="fSplitFoodLeft"></span></button>
-    <button data-split="personal" class="split personal"><span class="dot"></span><span class="split-name" id="fSplitPersonalName"></span><span class="split-left" id="fSplitPersonalLeft"></span></button>
-  </div>
+  <input class="field" id="fTag" type="text" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="What for?" aria-label="What for"/>
+  <div class="chips" id="fTagChips"></div>
 
-  <div class="pay-row" id="payRow">
+  <div class="actions" id="payRow">
     <button class="act" id="btnLogOnly">Just log it</button>
     <button class="act primary" id="btnScanPay">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/></svg>
       Scan &amp; pay
     </button>
   </div>
-  <p class="pay-hint" id="payHint">Paid somewhere else already? Use <b>Just log it</b>.</p>
-
-  <p class="other-note" id="fOtherNote" hidden>Counts in your day and month totals, not in the weekly budget.</p>
-
-  <label class="field-label" for="fTag">What <span class="opt">optional</span></label>
-  <input class="field" id="fTag" type="text" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="What was it?"/>
-  <div class="chips" id="fTagChips"></div>
-
-  <label class="field-label" for="fTo">To whom <span class="opt">optional</span></label>
-  <input class="field" id="fTo" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name"/>
-  <div class="chips" id="fToChips"></div>
-
-  <div class="meta-row">
-    <label class="time-pill"><span>Time</span><input id="fTime" type="time"/></label>
+  <div class="actions" id="editRow" hidden>
+    <button class="act primary" id="btnSaveEdit">Save changes</button>
   </div>
 
-  <button class="danger-btn" id="btnDelete" hidden>Delete entry</button>
+  <button class="more-btn" id="btnMore">Add a name or change the time</button>
+  <div class="more" id="moreBox" hidden>
+    <input class="field" id="fTo" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Paid to (name)" aria-label="Paid to"/>
+    <div class="chips" id="fToChips"></div>
+    <label class="time-row"><span>Time</span><input id="fTime" type="time"/></label>
+  </div>
+
+  <button class="delete-btn" id="btnDelete" hidden>Delete entry</button>
 </section>
 
 <!-- Settings -->
@@ -113,10 +108,10 @@
 
   <div class="group-label">Weekly budget</div>
   <div class="group">
-    <div class="srow"><span class="dot food"></span><input id="sFoodName" class="bare" type="text" aria-label="First split name"/><span class="rs">₹</span><input id="sFoodCap" class="bare num" type="number" inputmode="numeric" min="0" step="50" aria-label="First split amount"/></div>
-    <div class="srow"><span class="dot personal"></span><input id="sPersonalName" class="bare" type="text" aria-label="Second split name"/><span class="rs">₹</span><input id="sPersonalCap" class="bare num" type="number" inputmode="numeric" min="0" step="50" aria-label="Second split amount"/></div>
+    <div class="srow"><span class="dot food"></span><input id="sFoodName" class="bare grow" type="text" aria-label="First budget name"/><span class="rs">₹</span><input id="sFoodCap" class="bare num" type="number" inputmode="numeric" min="0" step="50" aria-label="First budget amount"/></div>
+    <div class="srow"><span class="dot personal"></span><input id="sPersonalName" class="bare grow" type="text" aria-label="Second budget name"/><span class="rs">₹</span><input id="sPersonalCap" class="bare num" type="number" inputmode="numeric" min="0" step="50" aria-label="Second budget amount"/></div>
     <div class="srow total"><span>Total per week</span><span id="sTotal"></span></div>
-    <div class="srow"><label for="sWeekStart">Week starts on</label>
+    <div class="srow"><label for="sWeekStart" class="grow">Week starts on</label>
       <select id="sWeekStart" class="bare">
         <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
         <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option>
@@ -129,7 +124,7 @@
     <button class="srow link" id="btnExport">Export backup</button>
     <button class="srow link" id="btnImport">Import backup</button>
   </div>
-  <p class="note"><span id="sBackupNote"></span> Everything stays on this phone, so export a backup now and then.</p>
+  <p class="note" id="sBackupNote"></p>
   <input type="file" id="fileImport" accept="application/json,.json" hidden/>
 
   <div class="group">
@@ -172,24 +167,23 @@
   <p class="pay-note" id="payNote" hidden></p>
 
   <div id="payConfirm">
-    <div class="group-label">Pay with</div>
     <div class="group" id="payApps"></div>
-    <p class="note">The app opens with the payee and amount filled in. You approve it there with your PIN, then come back here.</p>
+    <p class="note center">Approve with your PIN in the app, then come back here.</p>
   </div>
 
   <div id="payWait" hidden>
-    <h3 class="wait-q">Did the payment go through?</h3>
-    <button class="big-btn primary" id="btnPaidYes">Yes, paid. Log it</button>
-    <button class="big-btn" id="btnPaidNo">No, it didn't go through</button>
+    <h3 class="wait-q">Did it go through?</h3>
+    <button class="act primary full" id="btnPaidYes">Yes, log it</button>
+    <button class="act full" id="btnPaidNo">No</button>
     <button class="link-btn" id="btnPayAgain"></button>
-    <p class="pay-hint center" id="payWaitHint"></p>
+    <p class="note center" id="payWaitHint"></p>
   </div>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAction" hidden></button></div>
 
-<script src="js/storage.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
-<script src="js/pay.js?v=7"></script>
+<script src="js/storage.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
+<script src="js/pay.js?v=8"></script>
 </body>
 </html>
