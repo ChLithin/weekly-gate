@@ -18,6 +18,26 @@ Runs as a home-screen app on iPhone (a PWA): no App Store, no account.
   each week's budget use (red when over).
 - You can log for past days (open the day, tap Add). Future days are blocked.
 
+## Paying from the app
+
+In the Add sheet, after the amount:
+
+- **Just log it**: for things you paid elsewhere (Amazon, Swiggy, a friend).
+- **Scan & pay**: opens the camera. Scan a UPI QR (or pick a screenshot from
+  Photos), choose BHIM, PhonePe, Google Pay or another UPI app, and it opens
+  with the payee and amount filled in. You approve with your PIN there.
+  When you come back, the app asks whether it went through; *Yes* logs it.
+
+Notes:
+- If the QR has its own amount, that amount is used.
+- Some shop QRs are signed; those are passed on unchanged, so you type the
+  amount in the UPI app yourself.
+- BHIM on iPhone may refuse payment links to personal UPI IDs, and PhonePe
+  may decline them "for security reasons". Shop (merchant) QRs are more
+  likely to work. If one app refuses, try another from the list.
+- The app never sees whether the payment succeeded; it only logs what you
+  confirm.
+
 ## Your data
 
 Everything stays on your phone in the browser's storage. No server, no
@@ -56,7 +76,8 @@ weekly-gate/
 ├── css/style.css       — styling
 ├── js/
 │   ├── storage.js     — entries, settings, week math, backup
-│   └── app.js          — views, add/edit sheet, settings
+│   ├── app.js          — views, add/edit sheet, settings
+│   └── pay.js          — Scan & pay: QR scanner, UPI app links, confirm
 └── icons/             — home-screen icon
 ```
 

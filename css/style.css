@@ -320,3 +320,58 @@ select.bare { text-align: right; -webkit-appearance: none; appearance: none; col
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── Scan & pay: buttons in the Add sheet ── */
+.pay-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; margin: 12px 0 0; }
+.pay-row[hidden], .pay-hint[hidden] { display: none; }
+.act { height: 50px; border-radius: 14px; background: var(--card); font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.act svg { width: 20px; height: 20px; }
+.act.primary { background: var(--btn); color: var(--on-btn); }
+.act:active { transform: scale(.98); }
+.pay-hint { font-size: 12px; color: var(--ink-3); margin: 8px 4px 0; }
+.pay-hint.center { text-align: center; margin-top: 14px; }
+
+/* ── Scanner ── */
+.scanner { position: fixed; inset: 0; z-index: 30; background: #000; color: #fff; opacity: 0; transition: opacity .25s var(--ease); }
+.scanner.show { opacity: 1; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-shade { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.scan-frame { width: min(68vw, 280px); aspect-ratio: 1; position: relative; border-radius: 24px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
+.scan-frame i { position: absolute; width: 34px; height: 34px; border: 4px solid #fff; }
+.scan-frame i:nth-child(1) { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 24px; }
+.scan-frame i:nth-child(2) { top: -2px; right: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 24px; }
+.scan-frame i:nth-child(3) { bottom: -2px; left: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 24px; }
+.scan-frame i:nth-child(4) { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 24px; }
+.scan-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(12px + var(--safe-top)) 16px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scan-amt { font-family: var(--num); font-weight: 600; font-size: 17px; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.scan-spacer { width: 72px; }
+.scan-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 16px calc(24px + var(--safe-bottom)); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.scan-status { margin: 0; font-size: 15px; text-align: center; text-shadow: 0 1px 6px rgba(0,0,0,.6); max-width: 320px; }
+.scan-status.err { color: #FFB4B6; }
+.scan-btn { height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(255,255,255,.18); color: #fff; font-weight: 600; font-size: 15px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); min-width: 72px; }
+.scan-btn.wide { padding: 0 22px; }
+.scan-btn:active { background: rgba(255,255,255,.3); }
+
+/* ── Pay sheet ── */
+.head-spacer { width: 60px; }
+.pay-summary { text-align: center; padding: 18px 0 14px; }
+.pay-amt { font-family: var(--num); font-size: 48px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.pay-amt .cur { font-size: .5em; font-weight: 600; color: var(--ink-2); vertical-align: .62em; margin-right: .08em; }
+.pay-to { font-size: 18px; font-weight: 600; margin-top: 6px; overflow-wrap: anywhere; }
+.pay-vpa { font-size: 13px; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; }
+.pay-note { font-size: 14px; background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 0 0 8px; color: var(--ink-2); }
+.pay-note b { color: var(--ink); }
+.pay-note[hidden] { display: none; }
+#payConfirm[hidden], #payWait[hidden] { display: none; }
+.app-row { font-size: 16px; min-height: 56px; }
+.app-ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #fff; flex: none; background: var(--other); }
+.app-ico.bhim { background: #E8731C; }
+.app-ico.phonepe { background: #5F259F; }
+.app-ico.gpay { background: #1A73E8; }
+.app-name { flex: 1; font-weight: 500; }
+.app-tag { font-size: 12px; color: var(--ink-2); background: var(--fill); padding: 3px 8px; border-radius: 8px; }
+.wait-q { font-size: 20px; font-weight: 600; text-align: center; margin: 10px 0 18px; }
+.big-btn { display: block; width: 100%; height: 54px; border-radius: 14px; background: var(--card); font-size: 17px; font-weight: 600; margin-top: 10px; }
+.big-btn.primary { background: var(--food); color: #fff; }
+.big-btn:active { transform: scale(.99); }
+.link-btn { display: block; margin: 16px auto 0; font-size: 15px; color: var(--personal); font-weight: 500; padding: 8px; }
