@@ -105,6 +105,7 @@ function render(anim, flashId) {
   renderHeader();
   const v = $("view");
   v.innerHTML = mode === "day" ? dayHTML() : mode === "month" ? monthHTML() : yearHTML();
+  v.classList.toggle("is-month", mode === "month");
   if (anim && !REDUCED) { v.classList.remove("slide-l", "slide-r", "fade"); void v.offsetWidth; v.classList.add(anim); }
   if (anim) v.scrollTop = 0;
   if (flashId) {
@@ -222,27 +223,50 @@ function weekdayInitials(cfg) {
 function monthHTML() {
   const cfg = getConfig(), t = today(), totals = dayTotals();
   const y = cursor.getFullYear(), mo = cursor.getMonth();
-  const first = new Date(y, mo, 1);
+  const first = new Date(y, mo, 1), next = new Date(y, mo + 1, 1);
   const days = new Date(y, mo + 1, 0).getDate();
   const lead = (first.getDay() - cfg.weekStartDay + 7) % 7;
-  let cells = "";
+  // Shade each day against this month's own spending days, so only the biggest few stand out
+  const amts = [];
+  for (let d = 1; d <= days; d++) { const a = totals.get(new Date(y, mo, d).getTime()) || 0; if (a) amts.push(a); }
+  amts.sort((a, b) => a - b);
+  const q = p => amts.length ? amts[Math.min(amts.length - 1, Math.floor(p * amts.length))] : 0;
+  const q1 = q(0.25), q2 = q(0.5), q3 = q(0.8);
+  const levelOf = a => !a ? 0 : amts.length < 3 ? 2 : a >= q3 ? 4 : a >= q2 ? 3 : a >= q1 ? 2 : 1;
+  let cells = "", counted = 0, top = 0, topDay = 0;
   for (let i = 0; i < lead; i++) cells += `<span class="cell blank"></span>`;
   for (let d = 1; d <= days; d++) {
     const date = new Date(y, mo, d);
     const amt = totals.get(date.getTime()) || 0;
     const fut = date > t;
-    const cls = ["cell", sameDay(date, t) && "today", selDay && sameDay(date, selDay) && !sameDay(date, t) && "sel", fut && "fut", amt && "has"].filter(Boolean).join(" ");
+    if (!fut) { counted++; if (amt > top) { top = amt; topDay = d; } }
+    const cls = ["cell", "l" + levelOf(amt), sameDay(date, t) && "today", selDay && sameDay(date, selDay) && !sameDay(date, t) && "sel", fut && "fut"].filter(Boolean).join(" ");
     cells += fut
-      ? `<span class="${cls}"><span class="cn">${d}</span><span class="ca"></span></span>`
+      ? `<span class="${cls}"><span class="cn">${d}</span></span>`
       : `<button class="${cls}" data-day="${date.getTime()}" aria-label="${esc(fmtDay(date))}${amt ? ", " + esc(fmt(amt)) : ", nothing spent"}"><span class="cn">${d}</span><span class="ca">${amt ? fmtK(amt) : ""}</span></button>`;
   }
-  // Fill the last row so the grid keeps its shape
   const used = lead + days;
   for (let i = used; i < Math.ceil(used / 7) * 7; i++) cells += `<span class="cell blank"></span>`;
+
+  // Where the month's money went
+  const by = { food: 0, personal: 0, other: 0 };
+  for (const e of entriesBetween(first, next)) by[e.kind in by ? e.kind : "other"] += e.amount;
+  const total = by.food + by.personal + by.other;
+  const avg = counted ? Math.round(total / counted) : 0;
+  const row = (k, name) => `<div class="ms-row ${k}">
+      <span class="dot"></span><span class="ms-name">${esc(name)}</span>
+      <span class="ms-amt">${money(by[k])}</span>
+      <span class="ms-bar"><i style="width:${total ? by[k] / total * 100 : 0}%"></i></span>
+    </div>`;
+  const summary = total ? `<div class="msum">
+      ${row("food", cfg.splits.food.name)}${row("personal", cfg.splits.personal.name)}${row("other", "Other")}
+      <div class="ms-foot">Avg <b>${money(avg)}</b> a day${top ? ` · Most <b>${money(top)}</b> on ${topDay}` : ""}</div>
+    </div>` : `<p class="empty">Nothing logged this month.</p>`;
+
   return `<div class="cal">
     <div class="wkdays" aria-hidden="true">${weekdayInitials(cfg).map(l => `<span>${l}</span>`).join("")}</div>
     <div class="grid">${cells}</div>
-  </div>`;
+  </div>${summary}`;
 }
 
 // ── Year: twelve month tiles with what you spent ──
