@@ -3,6 +3,16 @@
 const $ = id => document.getElementById(id);
 const DAY_MS = 86400000;
 
+// If a cached old page is paired with this newer script, reload once to fetch
+// matching files instead of failing silently.
+if (!$("entrySub") || !document.querySelector(".sheet-top")) {
+  try {
+    if (!sessionStorage.getItem("wg_reloaded")) { sessionStorage.setItem("wg_reloaded", "1"); location.reload(); }
+  } catch { location.reload(); }
+  throw new Error("Page and script versions differ; reloading");
+}
+try { sessionStorage.removeItem("wg_reloaded"); } catch {}
+
 // Plain text money (for toasts, aria, inputs)
 const fmt = n => {
   const neg = n < 0; const v = Math.abs(Math.round(n * 100) / 100);
@@ -374,6 +384,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet()
 // Drag a sheet down by its top bar to close it
 document.querySelectorAll(".sheet").forEach(sheet => {
   const handle = sheet.querySelector(".sheet-top");
+  if (!handle) return;
   let y0 = null, dy = 0;
   handle.addEventListener("touchstart", e => {
     if (e.target.closest("button")) return;

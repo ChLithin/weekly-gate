@@ -1,20 +1,21 @@
-// Network first, so a new version shows up as soon as you're online;
-// falls back to the cached copy when offline.
-const CACHE = "weekly-gate-v4";
+// Always ask the server for the latest copy (revalidating past the browser's
+// HTTP cache, which GitHub Pages sets to 10 minutes), and fall back to the
+// saved copy when offline. This keeps the page, styles and script in step.
+const CACHE = "weekly-gate-v5";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/style.css",
-  "./js/storage.js",
-  "./js/app.js",
+  "./css/style.css?v=5",
+  "./js/storage.js?v=5",
+  "./js/app.js?v=5",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" })))));
 });
 
 self.addEventListener("activate", (e) => {
@@ -26,16 +27,14 @@ self.addEventListener("activate", (e) => {
 });
 
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
+  const req = e.request;
+  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-        }
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match(req, { ignoreSearch: true })))
   );
 });
