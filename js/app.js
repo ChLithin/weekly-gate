@@ -1,586 +1,479 @@
-// app.js — Weekly Gate main controller
+// app.js — calendar log: Day / Month / Year views, add/edit sheet, settings.
 
 const $ = id => document.getElementById(id);
-const fmt = n => "₹" + Math.round(n).toLocaleString("en-IN");
-const fmtShort = n => n >= 100000 ? (n / 100000).toFixed(1).replace(/\.0$/, "") + "L"
-  : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
-  : String(Math.round(n));
-const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DAY_MS = 86400000;
 
-let currentTxn = null;        // full txn record being processed
-let currentContact = null;
-let saveContactPending = null;
-let payeePeriod = "week";     // week | month | all
+const fmt = n => {
+  const neg = n < 0; const v = Math.abs(Math.round(n * 100) / 100);
+  return (neg ? "−" : "") + "₹" + v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => startOfDay(new Date());
+const fmtDay = d => d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+const fmtShort = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const fmtTime = d => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const CHEV = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 
-// ── Toast ──
-function toast(msg, dur = 2200) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), dur);
+const kindName = (kind, cfg = getConfig()) => kind === "other" ? "Other" : cfg.splits[kind].name;
+
+// ── State ──
+let mode = "day";          // day | month | year
+let cursor = today();      // the day being looked at (month/year use its month/year)
+let lastToday = today();
+
+// ── Navigation ──
+function clampToToday(d) { return d > today() ? today() : d; }
+function canGoNext() {
+  const t = today();
+  if (mode === "day") return cursor < t;
+  if (mode === "month") return cursor.getFullYear() < t.getFullYear() || (cursor.getFullYear() === t.getFullYear() && cursor.getMonth() < t.getMonth());
+  return cursor.getFullYear() < t.getFullYear();
+}
+function step(dir) {
+  if (dir > 0 && !canGoNext()) return;
+  const d = new Date(cursor);
+  if (mode === "day") d.setDate(d.getDate() + dir);
+  else if (mode === "month") { d.setDate(1); d.setMonth(d.getMonth() + dir); }
+  else { d.setDate(1); d.setFullYear(d.getFullYear() + dir); }
+  cursor = clampToToday(startOfDay(d));
+  render(dir > 0 ? "slide-l" : "slide-r");
+}
+function setMode(m, anim = "fade") {
+  mode = m;
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  render(anim);
+}
+function openDay(d) { cursor = startOfDay(d); setMode("day"); }
+function openMonth(y, m) { cursor = clampToToday(new Date(y, m, 1)); setMode("month"); }
+
+$("btnPrev").onclick = () => step(-1);
+$("btnNext").onclick = () => step(1);
+$("btnTitle").onclick = () => { cursor = today(); render("fade"); };
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+// Swipe left/right to move through days, months, years
+(() => {
+  let x0 = null, y0 = 0;
+  const v = $("view");
+  v.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  v.addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 45) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+
+// ── Render ──
+function render(anim) {
+  renderTitle();
+  const v = $("view");
+  if (mode === "day") v.innerHTML = dayHTML();
+  else if (mode === "month") v.innerHTML = monthHTML();
+  else v.innerHTML = yearHTML();
+  if (anim) { v.classList.remove("slide-l", "slide-r", "fade"); void v.offsetWidth; v.classList.add(anim); }
+  if (anim) v.scrollTop = 0;
+
+  const showAdd = mode === "day" && cursor <= today();
+  $("btnAdd").classList.toggle("hide", !showAdd);
+  $("addLabel").textContent = sameDay(cursor, today()) ? "Add" : "Add to " + fmtShort(cursor);
 }
 
-// ── Rolling money odometer ──────────────────────────────────────
-// Digits roll vertically (Apple-style ticker); symbols/commas fade in.
-// Slots are aligned from the RIGHT so the units digit stays the units digit.
-function createRoller(el) {
-  let slots = []; // right-aligned: slots[0] = rightmost char
-
-  function makeDigitSlot() {
-    const slot = document.createElement("span"); slot.className = "slot";
-    const strip = document.createElement("span"); strip.className = "strip";
-    for (let d = 0; d <= 9; d++) {
-      const s = document.createElement("span"); s.textContent = d; strip.appendChild(s);
-    }
-    slot.appendChild(strip);
-    return { node: slot, strip };
+function renderTitle() {
+  const t = today();
+  let main, sub = "", isToday = false;
+  if (mode === "day") {
+    main = fmtDay(cursor);
+    if (sameDay(cursor, t)) { sub = "Today"; isToday = true; }
+    else if (sameDay(cursor, addDays(t, -1))) sub = "Yesterday";
+    else sub = "Back to today";
+  } else if (mode === "month") {
+    main = MONTHS[cursor.getMonth()];
+    sub = String(cursor.getFullYear());
+  } else {
+    main = String(cursor.getFullYear());
   }
-  function makeStaticSlot(ch) {
-    const s = document.createElement("span");
-    s.className = "static"; s.textContent = ch;
-    return { node: s, strip: null };
-  }
-  function rollTo(slotObj, digit, instant) {
-    const y = -digit * 10; // strip holds 10 digits; each is 10% of strip height
-    if (instant) slotObj.strip.style.transition = "none";
-    slotObj.strip.style.transform = `translateY(${y}%)`;
-    if (instant) { void slotObj.strip.offsetHeight; slotObj.strip.style.transition = ""; }
-  }
-
-  return {
-    set(str) {
-      const chars = [...str].reverse(); // right-aligned
-      const next = [];
-      const fresh = [];
-      for (let i = 0; i < chars.length; i++) {
-        const ch = chars[i];
-        const isDigit = ch >= "0" && ch <= "9";
-        const old = slots[i];
-        if (old && isDigit && old.strip) {
-          next.push({ ...old, char: ch }); // reuse — will roll
-        } else if (old && !isDigit && !old.strip && old.char === ch) {
-          next.push(old);                  // unchanged symbol
-        } else {
-          const made = isDigit ? makeDigitSlot() : makeStaticSlot(ch);
-          made.char = ch;
-          if (isDigit) rollTo(made, Number(ch), true);
-          next.push(made); fresh.push(made);
-        }
-      }
-      slots = next;
-      el.replaceChildren(...[...next].reverse().map(s => s.node));
-      if (!REDUCED_MOTION) fresh.forEach(s => {
-        s.node.classList.remove("enter"); void s.node.offsetWidth; s.node.classList.add("enter");
-      });
-      requestAnimationFrame(() => {
-        next.forEach(s => { if (s.strip) rollTo(s, Number(s.char), REDUCED_MOTION); });
-      });
-    }
-  };
+  $("titleMain").textContent = main;
+  $("titleSub").textContent = sub;
+  $("titleSub").className = isToday ? "today" : "";
+  $("btnNext").disabled = !canGoNext();
 }
-const gaugeRoller = createRoller($("gaugeAmount"));
 
-// ── Gauge ──
-function renderGauge() {
+// ── Day view ──
+function dayHTML() {
   const cfg = getConfig();
-  const spent = getSpentThisWeek();
-  const remaining = getRemaining();
-  const pct = getPctUsed();
-  const over = spent > cfg.weeklyLimit;
-  const days = daysUntilReset();
+  const list = entriesOnDay(cursor);
+  const total = sum(list);
+  const weekly = sum(list, isWeekly);
+  const other = total - weekly;
+  const isToday = sameDay(cursor, today());
 
-  // Ring: r=92 → circumference ≈ 578. Ring shows what's LEFT, draining as you spend.
-  const C = 578;
-  const fill = $("gaugeFill");
-  fill.style.strokeDashoffset = C * (pct / 100);
-  const tier = pct < 60 ? "ok" : pct < 85 ? "warn" : "danger";
-  fill.setAttribute("stroke", tier === "ok" ? "url(#ringGrad)" : tier === "warn" ? "url(#ringGradWarn)" : "url(#ringGradDanger)");
-  fill.className.baseVal = "gauge-fill" + (tier !== "ok" ? " " + tier : "");
+  const splitLine = total > 0 ? `<div class="hero-split">
+      ${weekly > 0 ? `<span>From budget <b>${fmt(weekly)}</b></span>` : ""}
+      ${other > 0 ? `<span>Other <b>${fmt(other)}</b></span>` : ""}
+    </div>` : `<div class="hero-split"><span>Nothing spent${isToday ? " yet" : ""}</span></div>`;
 
-  gaugeRoller.set(fmt(remaining));
-  $("gaugeAmount").className = "roller" + (tier === "warn" ? " warn" : tier === "danger" ? " danger" : "");
-  $("gaugeOf").textContent = `of ${fmt(cfg.weeklyLimit)}`;
-  const pctEl = $("gaugePct");
-  pctEl.textContent = over ? "Over budget" : `${Math.round(pct)}% used`;
-  pctEl.className = "gauge-pct" + (over ? " over" : "");
+  const hero = `<div class="hero">
+    <div class="hero-label">${isToday ? "Spent today" : "Spent on " + cursor.toLocaleDateString("en-IN", { weekday: "long" })}</div>
+    <div class="hero-amt">${fmt(total)}</div>
+    ${splitLine}
+  </div>`;
 
-  const wbFill = $("weekBarFill");
-  wbFill.style.width = Math.min(100, pct) + "%";
-  wbFill.className = "week-bar-fill" + (tier !== "ok" ? " " + tier : "");
-  $("wbSpent").textContent = fmt(spent) + " spent";
-  $("wbReset").textContent = days <= 0 ? "resets today" : `resets in ${days}d`;
-  $("headerReset").textContent = days <= 0 ? "resets today" : `${days}d left`;
+  const log = list.length
+    ? `<div class="list">${list.slice().reverse().map(entryRowHTML).join("")}</div>`
+    : `<div class="list"><div class="empty">${isToday ? "Tap Add when you spend something." : "Nothing logged on this day."}</div></div>`;
 
-  const payBtn = $("btnPay");
-  const blocked = remaining <= 0;
-  payBtn.className = blocked ? "pay-btn disabled" : "pay-btn";
-  payBtn.disabled = blocked;
-  payBtn.textContent = blocked ? "Over weekly limit" : "Pay";
+  return hero + weekCardHTML(cursor, cfg) +
+    `<div class="section-label"><span>Log</span><span>${list.length ? list.length + (list.length === 1 ? " entry" : " entries") : ""}</span></div>` + log;
 }
 
-// ── Tabs ──
-document.querySelectorAll("nav.tabbar button").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-    document.querySelectorAll("nav.tabbar button").forEach(b => b.classList.remove("active"));
-    $("view-" + btn.dataset.view).classList.add("active");
-    btn.classList.add("active");
-    if (btn.dataset.view === "analytics") renderAnalytics();
-  });
+function weekCardHTML(d, cfg) {
+  const wb = weekBudget(d);
+  const t = today();
+  const isCurrent = t >= wb.start && t < wb.end;
+  const lastDay = addDays(wb.end, -1);
+  const range = `${fmtShort(wb.start)} – ${fmtShort(lastDay)}`;
+  const over = wb.left < 0;
+
+  const bud = (key) => {
+    const b = wb[key];
+    const pct = b.cap > 0 ? Math.min(100, (b.spent / b.cap) * 100) : (b.spent > 0 ? 100 : 0);
+    const o = b.left < 0;
+    return `<div class="bud ${key}${o ? " over" : ""}">
+      <div class="bud-top"><span class="dot"></span><span class="name">${esc(b.name)}</span>
+        <span class="left${o ? " over" : ""}">${o ? fmt(-b.left) + " over" : fmt(b.left) + " left"}</span></div>
+      <div class="track"><i style="width:${pct}%"></i></div>
+      <div class="bud-sub">${fmt(b.spent)} of ${fmt(b.cap)} spent</div>
+    </div>`;
+  };
+
+  let pace;
+  if (isCurrent) {
+    const daysLeft = Math.round((wb.end - t) / DAY_MS);
+    const resetDay = wb.end.toLocaleDateString("en-IN", { weekday: "long" });
+    pace = wb.left > 0
+      ? `<span>About <b>${fmt(Math.floor(wb.left / daysLeft))}</b> a day</span><span>${daysLeft === 1 ? "last day" : daysLeft + " days left"}</span>`
+      : `<span>Budget used up</span><span>Resets ${resetDay}</span>`;
+  } else {
+    pace = `<span>${range}</span><span>${over ? "Went over" : "Stayed within budget"}</span>`;
+  }
+
+  return `<div class="card">
+    <div class="week-head">
+      <span class="lbl">${over ? (isCurrent ? "Over budget this week" : "Over budget that week") : (isCurrent ? "Left this week" : "Left that week")}</span>
+      <span class="val${over ? " over" : ""}">${over ? fmt(-wb.left) : fmt(wb.left)} <span class="of">of ${fmt(wb.cap)}</span></span>
+    </div>
+    ${bud("food")}${bud("personal")}
+    <div class="pace">${pace}</div>
+  </div>`;
+}
+
+function entryRowHTML(e) {
+  const d = new Date(e.ts);
+  const title = e.tag || kindName(e.kind);
+  const bits = [fmtTime(d)];
+  if (e.to) bits.push("to " + e.to);
+  if (e.tag) bits.push(kindName(e.kind));
+  return `<button class="item" data-edit="${esc(e.id)}">
+    <span class="dot ${e.kind}"></span>
+    <span class="body"><div class="title">${esc(title)}</div><div class="sub">${esc(bits.join(" · "))}</div></span>
+    <span class="amt">${fmt(e.amount)}</span>
+  </button>`;
+}
+
+// ── Month view ──
+function monthHTML() {
+  const cfg = getConfig();
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  const start = new Date(y, m, 1), end = new Date(y, m + 1, 1);
+  const list = entriesBetween(start, end);
+  const t = today();
+  const isCurrent = t >= start && t < end;
+
+  const hero = `<div class="hero">
+    <div class="hero-label">${isCurrent ? "Spent so far this month" : "Spent in " + MONTHS[m]}</div>
+    <div class="hero-amt">${fmt(sum(list))}</div>
+  </div>` + legendHTML(list, cfg);
+
+  const lastDay = isCurrent ? t : addDays(end, -1);
+  if (lastDay < start) return hero + `<div class="list" style="margin-top:16px"><div class="empty">This month hasn't started yet.</div></div>`;
+
+  // per-day totals
+  const days = [];
+  for (let d = new Date(lastDay); d >= start; d = addDays(d, -1)) {
+    const dl = list.filter(e => sameDay(new Date(e.ts), d));
+    days.push({ d: new Date(d), f: sum(dl, e => e.kind === "food"), p: sum(dl, e => e.kind === "personal"), o: sum(dl, e => e.kind === "other") });
+  }
+  const max = Math.max(1, ...days.map(x => x.f + x.p + x.o));
+
+  let html = "", curWeek = null, rows = "";
+  const flush = () => { if (curWeek) html += weekHeaderHTML(curWeek, t) + `<div class="list">${rows}</div>`; rows = ""; };
+  for (const x of days) {
+    const ws = weekStart(x.d, cfg).getTime();
+    if (!curWeek || curWeek.getTime() !== ws) { flush(); curWeek = new Date(ws); }
+    const tot = x.f + x.p + x.o;
+    const w = (tot / max) * 100;
+    rows += `<button class="item day-row${sameDay(x.d, t) ? " today" : ""}${tot ? "" : " zero"}" data-day="${x.d.getTime()}">
+      <span class="dnum"><b>${x.d.getDate()}</b><span>${x.d.toLocaleDateString("en-IN", { weekday: "short" })}</span></span>
+      <span class="body">${tot ? `<div class="stack" style="width:${Math.max(4, w)}%">${stackSegs(x.f, x.p, x.o)}</div>` : ""}</span>
+      <span class="amt${tot ? "" : " muted"}">${tot ? fmt(tot) : "—"}</span>${CHEV}
+    </button>`;
+  }
+  flush();
+  return hero + `<div style="margin-top:8px">${html}</div>`;
+}
+
+function weekHeaderHTML(ws, t) {
+  const wb = weekBudget(ws);
+  const ended = t >= wb.end;
+  const cls = wb.left < 0 ? " over" : ended ? " ok" : "";
+  return `<div class="wk"><span>${fmtShort(wb.start)} – ${fmtShort(addDays(wb.end, -1))}</span>
+    <span>budget <span class="wk-amt${cls}">${fmt(wb.spent)}</span> / ${fmt(wb.cap)}</span></div>`;
+}
+
+function stackSegs(f, p, o) {
+  const tot = f + p + o || 1;
+  return (f ? `<i class="f" style="width:${f / tot * 100}%"></i>` : "") +
+         (p ? `<i class="p" style="width:${p / tot * 100}%"></i>` : "") +
+         (o ? `<i class="o" style="width:${o / tot * 100}%"></i>` : "");
+}
+
+function legendHTML(list, cfg) {
+  const cell = (cls, name, v) => `<div><div class="l"><span class="dot ${cls}"></span>${esc(name)}</div><div class="v">${fmt(v)}</div></div>`;
+  return `<div class="legend">
+    ${cell("food", cfg.splits.food.name, sum(list, e => e.kind === "food"))}
+    ${cell("personal", cfg.splits.personal.name, sum(list, e => e.kind === "personal"))}
+    ${cell("", "Other", sum(list, e => e.kind === "other"))}
+  </div>`;
+}
+
+// ── Year view ──
+function yearHTML() {
+  const cfg = getConfig();
+  const y = cursor.getFullYear();
+  const list = entriesBetween(new Date(y, 0, 1), new Date(y + 1, 0, 1));
+  const t = today();
+  const lastMonth = y === t.getFullYear() ? t.getMonth() : 11;
+
+  const months = [];
+  for (let m = lastMonth; m >= 0; m--) {
+    const ml = list.filter(e => new Date(e.ts).getMonth() === m);
+    months.push({ m, f: sum(ml, e => e.kind === "food"), p: sum(ml, e => e.kind === "personal"), o: sum(ml, e => e.kind === "other") });
+  }
+  const max = Math.max(1, ...months.map(x => x.f + x.p + x.o));
+  const rows = months.map(x => {
+    const tot = x.f + x.p + x.o;
+    return `<button class="item" data-month="${x.m}">
+      <span class="body"><div class="title">${MONTHS[x.m]}</div>
+        ${tot ? `<div class="stack" style="width:${Math.max(4, tot / max * 100)}%;margin-top:6px">${stackSegs(x.f, x.p, x.o)}</div>` : ""}</span>
+      <span class="amt${tot ? "" : " muted"}">${tot ? fmt(tot) : "—"}</span>${CHEV}
+    </button>`;
+  }).join("");
+
+  return `<div class="hero">
+      <div class="hero-label">Spent in ${y}</div>
+      <div class="hero-amt">${fmt(sum(list))}</div>
+    </div>` + legendHTML(list, cfg) + `<div class="list" style="margin-top:16px">${rows}</div>`;
+}
+
+// Clicks inside the view
+$("view").addEventListener("click", e => {
+  const ed = e.target.closest("[data-edit]");
+  if (ed) { const rec = getEntries().find(x => x.id === ed.dataset.edit); if (rec) openEntrySheet(rec); return; }
+  const day = e.target.closest("[data-day]");
+  if (day) { openDay(new Date(Number(day.dataset.day))); return; }
+  const mo = e.target.closest("[data-month]");
+  if (mo) openMonth(cursor.getFullYear(), Number(mo.dataset.month));
 });
 
-// ── Payment sheet ──
-function presentSheet() {
-  $("sheetOverlay").classList.add("show");
-  $("paySheet").classList.add("show");
-  $("app").classList.add("presented");
-}
-function openSheet() {
-  presentSheet();
-  setSheetState("input");
-  $("amountField").value = "";
-  fitAmount();
-  $("contactInput").value = "";
-  $("budgetStatus").hidden = true;
-  $("btnConfirmPay").disabled = true;
-  currentTxn = null;
-  currentContact = null;
-  saveContactPending = null;
-  setTimeout(() => $("amountField").focus(), 350);
+// ── Sheets ──
+let openSheetEl = null;
+function showSheet(el) {
+  openSheetEl = el;
+  $("scrim").classList.add("show");
+  el.classList.add("show");
 }
 function closeSheet() {
-  $("sheetOverlay").classList.remove("show");
-  $("paySheet").classList.remove("show");
-  $("app").classList.remove("presented");
+  if (!openSheetEl) return;
+  openSheetEl.classList.remove("show");
+  $("scrim").classList.remove("show");
+  document.activeElement && document.activeElement.blur();
+  openSheetEl = null;
 }
-function setSheetState(state) {
-  ["input", "waiting", "success", "fail"].forEach(s => {
-    $("state" + s.charAt(0).toUpperCase() + s.slice(1)).classList.toggle("active", s === state);
-  });
-}
+$("scrim").onclick = closeSheet;
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeSheet);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 
-$("btnPay").addEventListener("click", openSheet);
-$("sheetOverlay").addEventListener("click", () => {
-  if ($("stateInput").classList.contains("active")) closeSheet();
-});
-$("btnCancelSheet").addEventListener("click", closeSheet);
+// ── Add / edit entry ──
+const form = { editing: null, day: null, kind: "weekly", split: "food" };
+let lastSplit = "food";
 
-// ── Amount field: auto-size via a hidden mirror span ──
-// (measures the real rendered width of the digits, so nothing ever clips)
-const amtMirror = document.createElement("span");
-amtMirror.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre";
-document.body.appendChild(amtMirror);
-
-function fitAmount() {
-  const f = $("amountField");
-  const v = f.value || f.placeholder || "0";
-  const fs = v.length <= 5 ? 56 : v.length <= 8 ? 44 : 34;
-
-  const cs = getComputedStyle(f);
-  amtMirror.style.fontFamily = cs.fontFamily;
-  amtMirror.style.fontWeight = cs.fontWeight;
-  amtMirror.style.letterSpacing = cs.letterSpacing;
-  amtMirror.style.fontVariantNumeric = cs.fontVariantNumeric;
-  amtMirror.style.fontSize = fs + "px";
-  amtMirror.textContent = v;
-
-  f.style.fontSize = fs + "px";
-  $("amountSymbol").style.fontSize = Math.round(fs * 0.58) + "px";
-  const w = Math.min(amtMirror.offsetWidth + 6, window.innerWidth * 0.76);
-  f.style.width = w + "px";
-  $("amountRow").classList.toggle("filled", f.value.length > 0);
-}
-
-// ── Budget check ──
-function checkBudget() {
-  const amount = Number($("amountField").value) || 0;
-  const contact = $("contactInput").value.trim();
-  const remaining = getRemaining();
-  const st = $("budgetStatus");
-
-  if (amount <= 0 || !contact) { st.hidden = true; $("btnConfirmPay").disabled = true; return; }
-
-  st.hidden = false;
-  if (amount <= remaining * 0.5) {
-    st.className = "budget-status ok";
-    st.textContent = `✓ ${fmt(remaining - amount)} will remain after this`;
-  } else if (amount <= remaining) {
-    st.className = "budget-status warn";
-    st.textContent = `⚠ Only ${fmt(remaining - amount)} will be left — spend carefully`;
-  } else {
-    st.className = "budget-status over";
-    st.textContent = `✗ ${fmt(amount)} exceeds your ${fmt(remaining)} left`;
-    $("btnConfirmPay").disabled = true; return;
-  }
-  $("btnConfirmPay").disabled = false;
-}
-
-$("amountField").addEventListener("input", () => { fitAmount(); checkBudget(); });
-$("contactInput").addEventListener("input", () => { checkBudget(); renderContactDropdown(); });
-
-// ── Contact dropdown ──
-function renderContactDropdown() {
-  const q = $("contactInput").value.trim();
-  const dd = $("contactDropdown");
-  if (!q) { dd.hidden = true; return; }
-
-  const matches = searchContacts(q);
-  const exactMatch = matches.find(c => c.name.toLowerCase() === q.toLowerCase());
-  let html = matches.slice(0, 5).map(c =>
-    `<div class="contact-opt" data-id="${c.id}" data-name="${escHtml(c.name)}">
-      <span>${escHtml(c.name)}</span>
-      <span class="contact-opt-count">${c.payCount}× · ${fmt(c.totalPaid)}</span>
-    </div>`
-  ).join("");
-  if (!exactMatch) html += `<div class="save-contact-row" id="saveContactOpt">+ Save "${escHtml(q)}"</div>`;
-
-  dd.innerHTML = html; dd.hidden = false;
-
-  dd.querySelectorAll(".contact-opt").forEach(el => {
-    el.addEventListener("click", () => {
-      const contacts = getContacts();
-      currentContact = contacts.find(c => c.id === el.dataset.id) || null;
-      $("contactInput").value = el.dataset.name;
-      dd.hidden = true; saveContactPending = null; checkBudget();
-    });
-  });
-  const saveOpt = $("saveContactOpt");
-  if (saveOpt) saveOpt.addEventListener("click", () => {
-    saveContactPending = q; dd.hidden = true; checkBudget();
-    toast('Will save "' + q + '" after payment');
-  });
-}
-
-document.addEventListener("click", e => {
-  if (!$("contactDropdown").contains(e.target) && e.target !== $("contactInput"))
-    $("contactDropdown").hidden = true;
-});
-
-// ── Confirm → waiting ──
-$("btnConfirmPay").addEventListener("click", () => {
-  const amount = Number($("amountField").value) || 0;
-  const contactName = $("contactInput").value.trim();
-  if (amount <= 0 || !contactName || amount > getRemaining()) return;
-
-  if (saveContactPending && !currentContact) currentContact = saveContact(saveContactPending);
-  else if (!currentContact && contactName) {
-    const existing = searchContacts(contactName).find(c => c.name.toLowerCase() === contactName.toLowerCase());
-    if (existing) currentContact = existing;
-  }
-
-  // Pending txns count against the budget → the hold is real.
-  currentTxn = addTxn({ contactName, contactId: currentContact?.id || null, amount, status: "pending" });
-  renderGauge();
-  showWaiting(currentTxn);
-});
-
-function showWaiting(txn) {
-  $("waitingAmount").textContent = fmt(txn.amount);
-  $("waitingContact").textContent = txn.contactName;
-  setSheetState("waiting");
-}
-
-// ── Mark paid / cancelled ──
-// Contact stats are updated inside updateTxnStatus only (single source of truth).
-$("btnMarkPaid").addEventListener("click", () => {
-  if (currentTxn) updateTxnStatus(currentTxn.id, "paid");
-  showSuccess();
-  renderGauge();
-});
-
-$("btnMarkCancelled").addEventListener("click", () => {
-  if (currentTxn) updateTxnStatus(currentTxn.id, "cancelled");
-  const amt = currentTxn ? currentTxn.amount : 0;
-  $("failAmount").textContent = fmt(amt);
-  $("failAmountReturn").textContent = fmt(amt);
-  setSheetState("fail");
-  renderGauge();
-});
-
-$("btnFailDone").addEventListener("click", closeSheet);
-$("btnDone").addEventListener("click", closeSheet);
-
-function showSuccess() {
-  const pct = getPctUsed();
-  const txn = currentTxn || { amount: 0, contactName: "" };
-  $("successAmount").textContent = fmt(txn.amount);
-  $("successContact").textContent = "→ " + txn.contactName;
-
-  let msg;
-  if (pct <= 50) msg = "You're doing great — " + fmt(getRemaining()) + " still left.";
-  else if (pct <= 80) msg = fmt(getRemaining()) + " remaining. Pace yourself.";
-  else msg = "Only " + fmt(getRemaining()) + " left. Make it count.";
-  $("successMsg").textContent = msg;
-
-  const wrap = $("successWrap");
-  wrap.classList.remove("animate"); void wrap.offsetWidth;
-  launchParticles();
-  wrap.classList.add("animate");
-  setSheetState("success");
-}
-
-function launchParticles() {
-  if (REDUCED_MOTION) return;
-  const c = $("particles"); c.innerHTML = "";
-  for (let i = 0; i < 16; i++) {
-    const p = document.createElement("div");
-    p.className = "particle";
-    const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.5;
-    const dist = 60 + Math.random() * 70;
-    p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
-    p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
-    p.style.animationDelay = (0.4 + Math.random() * 0.25) + "s";
-    if (i % 3 === 0) p.style.background = "#7D7AFF";
-    if (i % 4 === 0) p.style.width = p.style.height = "5px";
-    c.appendChild(p);
-  }
-}
-
-// ── Analytics ───────────────────────────────────────────────────
-
-const AVATAR_COLORS = ["#5E5CE6", "#66D4CF", "#FF9F0A", "#FF453A", "#BF5AF2", "#FF375F", "#64D2FF", "#30D158"];
-function avatarColor(name) {
-  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[h];
-}
-
-function paidTxns() { return getTxns().filter(t => t.status === "paid"); }
-
-function txnsInRange(txns, start, end) {
-  return txns.filter(t => { const d = new Date(t.date); return d >= start && (!end || d < end); });
-}
-
-function renderAnalytics() {
+function openEntrySheet(rec) {
   const cfg = getConfig();
-  const now = new Date();
-  const weekStart = getWeekStart(now, cfg.weekStartDay);
-  const lastWeekStart = new Date(weekStart); lastWeekStart.setDate(lastWeekStart.getDate() - 7);
-  const all = paidTxns();
-  const thisWeek = txnsInRange(all, weekStart, null);
-  const lastWeek = txnsInRange(all, lastWeekStart, weekStart);
+  form.editing = rec || null;
+  form.day = rec ? startOfDay(new Date(rec.ts)) : new Date(cursor);
+  form.kind = rec ? (rec.kind === "other" ? "other" : "weekly") : "weekly";
+  form.split = rec && rec.kind !== "other" ? rec.kind : lastSplit;
 
-  // ── Stat cards ──
-  const spent = thisWeek.reduce((s, t) => s + t.amount, 0);
-  const lastSpent = lastWeek.reduce((s, t) => s + t.amount, 0);
-  $("statSpent").textContent = fmt(spent);
-  const deltaEl = $("statDelta");
-  if (lastSpent > 0) {
-    const diff = spent - lastSpent;
-    const pctDiff = Math.round(Math.abs(diff) / lastSpent * 100);
-    deltaEl.textContent = diff === 0 ? "same as last week" : `${diff > 0 ? "↑" : "↓"} ${pctDiff}% vs last week`;
-    deltaEl.className = "stat-card-sub " + (diff > 0 ? "up" : diff < 0 ? "down" : "");
-  } else { deltaEl.textContent = "no data last week"; deltaEl.className = "stat-card-sub"; }
+  $("entryTitle").textContent = rec ? "Edit" : sameDay(form.day, today()) ? "Add" : "Add · " + fmtShort(form.day);
+  $("fAmount").value = rec ? String(rec.amount) : "";
+  $("fTag").value = rec ? rec.tag : "";
+  $("fTo").value = rec ? rec.to : "";
+  const tm = rec ? new Date(rec.ts) : new Date();
+  $("fTime").value = String(tm.getHours()).padStart(2, "0") + ":" + String(tm.getMinutes()).padStart(2, "0");
+  $("fSplitFoodName").textContent = cfg.splits.food.name;
+  $("fSplitPersonalName").textContent = cfg.splits.personal.name;
+  $("btnDelete").hidden = !rec;
 
-  const daysElapsed = Math.min(7, Math.max(1, Math.floor((now - weekStart) / 86400000) + 1));
-  $("statAvg").textContent = fmt(spent / daysElapsed);
-  $("statAvgSub").textContent = `over ${daysElapsed} day${daysElapsed > 1 ? "s" : ""}`;
-
-  $("statCount").textContent = thisWeek.length;
-  $("statCountSub").textContent = "this week";
-
-  const biggest = thisWeek.reduce((m, t) => t.amount > m.amount ? t : m, { amount: 0 });
-  $("statBiggest").textContent = biggest.amount > 0 ? fmt(biggest.amount) : "—";
-  $("statBiggestSub").textContent = biggest.amount > 0 ? "to " + biggest.contactName : "";
-
-  renderDayBars(thisWeek, weekStart, now);
-  renderTrend(cfg);
-  renderPayees(all, weekStart, now);
-  renderRecent();
+  syncForm();
+  showSheet($("entrySheet"));
+  if (!rec) $("fAmount").focus(); // must be in the tap handler for iOS to raise the keyboard
 }
 
-// ── Spend per day (current week) ──
-function renderDayBars(thisWeek, weekStart, now) {
-  const perDay = Array(7).fill(0);
-  thisWeek.forEach(t => {
-    const i = Math.floor((new Date(t.date) - weekStart) / 86400000);
-    if (i >= 0 && i < 7) perDay[i] += t.amount;
-  });
-  const todayIdx = Math.floor((now - weekStart) / 86400000);
-  const max = Math.max(...perDay, 1);
-  const DOW = ["S", "M", "T", "W", "T", "F", "S"];
+function formKey() { return form.kind === "other" ? "other" : form.split; }
+function formAmount() { const n = parseFloat($("fAmount").value); return n > 0 ? Math.round(n * 100) / 100 : 0; }
 
-  const endLabel = new Date(weekStart); endLabel.setDate(endLabel.getDate() + 6);
-  const fd = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  $("dayRange").textContent = `${fd(weekStart)} – ${fd(endLabel)}`;
+function syncForm() {
+  document.querySelectorAll("#fKindSeg button").forEach(b => b.classList.toggle("on", b.dataset.kind === form.kind));
+  $("fSplit").hidden = form.kind !== "weekly";
+  document.querySelectorAll("#fSplit .split").forEach(b => b.classList.toggle("on", b.dataset.split === form.split));
 
-  $("dayBars").innerHTML = perDay.map((amt, i) => {
-    const d = new Date(weekStart); d.setDate(d.getDate() + i);
-    const h = Math.max(3, (amt / max) * 100);
-    const cls = "day-bar-wrap" + (i === todayIdx ? " today" : "") + (i > todayIdx ? " future" : "");
-    return `<div class="${cls}">
-      <div class="day-val">${amt > 0 ? "₹" + fmtShort(amt) : ""}</div>
-      <div class="day-bar-track"><div class="day-bar-fill" style="height:${amt > 0 ? h : 0}%"></div></div>
-      <div class="day-label">${DOW[d.getDay()]}</div>
-    </div>`;
-  }).join("");
-}
+  // what's left in each split for the entry's week (not counting the entry being edited)
+  const wb = weekBudget(form.day);
+  const back = k => (form.editing && form.editing.kind === k && wb.start <= new Date(form.editing.ts) && new Date(form.editing.ts) < wb.end) ? form.editing.amount : 0;
+  const leftOf = k => wb[k].left + back(k);
+  const leftTxt = n => n < 0 ? fmt(-n) + " over" : fmt(n) + " left";
+  $("fSplitFoodLeft").textContent = leftTxt(leftOf("food"));
+  $("fSplitPersonalLeft").textContent = leftTxt(leftOf("personal"));
 
-// ── 8-week trend (smooth SVG line + limit guide) ──
-function renderTrend(cfg) {
-  const weeks = getWeeklyHistory();
-  const W = 320, H = 130, padL = 8, padR = 30, padT = 16, padB = 20;
-  const max = Math.max(...weeks.map(w => w.spent), cfg.weeklyLimit, 1) * 1.08;
-  const x = i => padL + i * (W - padL - padR) / (weeks.length - 1);
-  const y = v => padT + (1 - v / max) * (H - padT - padB);
+  chipsInto("fTagChips", recentValues("tag", formKey()), $("fTag"));
+  chipsInto("fToChips", recentValues("to", null, 6), $("fTo"));
+  $("fTo").placeholder = recentValues("to", null, 1)[0] || "Rahul";
+  $("fTag").placeholder = recentValues("tag", formKey(), 1)[0] || ({ other: "Protein", food: "Canteen", personal: "What was it for?" })[formKey()];
 
-  const pts = weeks.map((w, i) => [x(i), y(w.spent)]);
-  let line = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
-    line += `C${c1x.toFixed(1)},${c1y.toFixed(1)},${c2x.toFixed(1)},${c2y.toFixed(1)},${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  const p = $("fPreview");
+  const amt = formAmount();
+  if (form.kind === "other") { p.className = "preview"; p.textContent = "Not counted in the weekly budget"; }
+  else {
+    const after = leftOf(form.split) - amt;
+    p.className = "preview" + (after < 0 ? " over" : "");
+    p.innerHTML = after < 0 ? `<b>${fmt(-after)} over</b> after this` : `<b>${fmt(after)}</b> left after this`;
   }
-  const base = H - padB;
-  const area = line + `L${pts[pts.length - 1][0]},${base}L${pts[0][0]},${base}Z`;
-  const yLimit = y(cfg.weeklyLimit);
-
-  const dots = pts.map(([px, py], i) =>
-    `<circle class="trend-dot${i === pts.length - 1 ? " last" : ""}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2.5}"/>`
-  ).join("");
-  const labels = weeks.map((w, i) =>
-    i % 2 === 1 ? `<text class="trend-x-label" x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="middle">${w.label.split(" ")[0]} ${w.label.split(" ")[1] || ""}</text>` : ""
-  ).join("");
-
-  $("trendChart").innerHTML = `
-  <svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
-    <defs>
-      <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#7D7AFF" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="#7D7AFF" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <line class="trend-limit" x1="${padL}" y1="${yLimit.toFixed(1)}" x2="${W - padR}" y2="${yLimit.toFixed(1)}"/>
-    <text class="trend-limit-label" x="${W - padR + 4}" y="${(yLimit + 3).toFixed(1)}">limit</text>
-    <path class="trend-area" d="${area}" fill="url(#trendFill)"/>
-    <path class="trend-line" d="${line}" pathLength="1"/>
-    ${dots}${labels}
-  </svg>`;
 }
 
-// ── By payee: grouped from actual transactions, sorted by amount ──
-function renderPayees(all, weekStart, now) {
-  let txns;
-  if (payeePeriod === "week") txns = txnsInRange(all, weekStart, null);
-  else if (payeePeriod === "month") {
-    const from = new Date(now); from.setDate(from.getDate() - 30);
-    txns = txnsInRange(all, from, null);
-  } else txns = all;
-
-  const groups = new Map();
-  txns.forEach(t => {
-    const key = t.contactName.trim().toLowerCase();
-    const g = groups.get(key) || { name: t.contactName.trim(), amount: 0, count: 0 };
-    g.amount += t.amount; g.count++;
-    groups.set(key, g);
-  });
-  const payees = [...groups.values()].sort((a, b) => b.amount - a.amount).slice(0, 8);
-  const total = payees.reduce((s, p) => s + p.amount, 0);
-  const maxAmt = payees.length ? payees[0].amount : 1;
-
-  if (payees.length === 0) {
-    $("payeeList").innerHTML = `<div class="empty-state">No payments ${payeePeriod === "all" ? "yet" : "in this period"}.</div>`;
-    return;
-  }
-  $("payeeList").innerHTML = payees.map(p => `
-    <div class="payee-row">
-      <div class="payee-top">
-        <div class="payee-avatar" style="background:${avatarColor(p.name)}">${escHtml(p.name[0].toUpperCase())}</div>
-        <div class="payee-name">${escHtml(p.name)}</div>
-        <div class="payee-amount">${fmt(p.amount)}</div>
-      </div>
-      <div class="payee-bar-track"><div class="payee-bar-fill" style="width:${Math.max(3, p.amount / maxAmt * 100)}%"></div></div>
-      <div class="payee-meta">
-        <span>${p.count} payment${p.count !== 1 ? "s" : ""}</span>
-        <span>${Math.round(p.amount / total * 100)}% of spend</span>
-      </div>
-    </div>`).join("");
+function chipsInto(id, values, input) {
+  const cur = input.value.trim().toLowerCase();
+  $(id).innerHTML = values.map(v => `<button type="button" class="chip${v.toLowerCase() === cur ? " on" : ""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
+  $(id).onclick = e => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    input.value = c.classList.contains("on") ? "" : c.dataset.v;
+    syncForm();
+  };
 }
 
-$("payeeSeg").querySelectorAll("button").forEach(b => {
-  b.addEventListener("click", () => {
-    payeePeriod = b.dataset.period;
-    $("payeeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
-    const cfg = getConfig();
-    renderPayees(paidTxns(), getWeekStart(new Date(), cfg.weekStartDay), new Date());
-  });
+$("fAmount").addEventListener("input", () => {
+  let v = $("fAmount").value.replace(/[^\d.]/g, "");
+  const i = v.indexOf(".");
+  if (i !== -1) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, "").slice(0, 2);
+  $("fAmount").value = v.slice(0, 9);
+  syncForm();
 });
+$("fTag").addEventListener("input", syncForm);
+$("fTo").addEventListener("input", syncForm);
+document.querySelectorAll("#fKindSeg button").forEach(b => b.onclick = () => { form.kind = b.dataset.kind; syncForm(); });
+document.querySelectorAll("#fSplit .split").forEach(b => b.onclick = () => { form.split = b.dataset.split; syncForm(); });
 
-// ── Recent ──
-function renderRecent() {
-  const recent = getRecentTxns(15);
-  if (recent.length === 0) { $("txnList").innerHTML = '<div class="empty-state">Nothing yet.</div>'; return; }
-  $("txnList").innerHTML = recent.map(t => {
-    const d = new Date(t.date);
-    const ds = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) + " · " +
-      d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-    return `<div class="txn-row">
-      <div><div class="txn-name">${escHtml(t.contactName)}</div><div class="txn-date">${ds}</div></div>
-      <div class="txn-right"><div class="txn-amount">${fmt(t.amount)}</div>
-      <div class="txn-badge ${t.status}">${t.status}</div></div>
-    </div>`;
-  }).join("");
-}
+$("btnSave").onclick = () => {
+  const amount = formAmount();
+  if (!amount) { const a = $("fAmount"); a.focus(); a.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 240 }); return; }
+  const [hh, mm] = ($("fTime").value || "12:00").split(":").map(Number);
+  const when = new Date(form.day); when.setHours(hh || 0, mm || 0, 0, 0);
+  const data = { ts: when.toISOString(), amount, kind: formKey(), tag: $("fTag").value.trim(), to: $("fTo").value.trim() };
+  if (form.kind === "weekly") lastSplit = form.split;
+  if (form.editing) updateEntry(form.editing.id, data); else addEntry(data);
+  closeSheet();
+  render();
+};
+
+$("btnDelete").onclick = () => {
+  if (!form.editing) return;
+  const gone = deleteEntry(form.editing.id);
+  closeSheet(); render();
+  if (gone) toast(`Deleted ${fmt(gone.amount)}`, "Undo", () => { restoreEntry(gone); render(); });
+};
+
+$("btnAdd").onclick = () => openEntrySheet(null);
 
 // ── Settings ──
-function loadSettings() {
+function openSettings() {
   const cfg = getConfig();
-  $("inputLimit").value = cfg.weeklyLimit;
-  $("inputWeekStart").value = String(cfg.weekStartDay);
+  $("sFoodName").value = cfg.splits.food.name;
+  $("sFoodCap").value = cfg.splits.food.cap;
+  $("sPersonalName").value = cfg.splits.personal.name;
+  $("sPersonalCap").value = cfg.splits.personal.cap;
+  $("sWeekStart").value = String(cfg.weekStartDay);
+  settingsTotal();
+  showSheet($("settingsSheet"));
 }
-$("btnSaveSettings").addEventListener("click", () => {
-  setConfig({ weeklyLimit: Math.max(0, Number($("inputLimit").value) || 0), weekStartDay: Number($("inputWeekStart").value) });
-  renderGauge(); toast("Saved ✓");
-});
-$("btnExport").addEventListener("click", () => {
+function settingsTotal() {
+  $("sTotal").textContent = fmt((Number($("sFoodCap").value) || 0) + (Number($("sPersonalCap").value) || 0));
+}
+["sFoodCap", "sPersonalCap"].forEach(id => $(id).addEventListener("input", settingsTotal));
+$("btnSettings").onclick = openSettings;
+$("btnSaveSettings").onclick = () => {
+  const cfg = getConfig();
+  cfg.splits.food = { name: $("sFoodName").value.trim() || "Food and friends", cap: Math.max(0, Math.round(Number($("sFoodCap").value) || 0)) };
+  cfg.splits.personal = { name: $("sPersonalName").value.trim() || "Personal", cap: Math.max(0, Math.round(Number($("sPersonalCap").value) || 0)) };
+  cfg.weekStartDay = Number($("sWeekStart").value);
+  setConfig(cfg);
+  closeSheet(); render(); toast("Settings saved");
+};
+$("btnExport").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([exportData()], { type: "application/json" }));
-  a.download = "weekly-gate-" + new Date().toISOString().slice(0, 10) + ".json";
-  a.click(); toast("Backup exported");
-});
-$("btnImport").addEventListener("click", () => $("fileImport").click());
-$("fileImport").addEventListener("change", e => {
+  const t = today();
+  a.download = `weekly-gate-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$("btnImport").onclick = () => $("fileImport").click();
+$("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    try { importData(r.result); renderGauge(); renderAnalytics(); loadSettings(); toast("Restored ✓"); }
-    catch { toast("Couldn't read that file"); }
+    try { importData(r.result); closeSheet(); render(); toast("Backup restored"); }
+    catch { toast("That file isn't a Weekly Gate backup"); }
   };
   r.readAsText(f); e.target.value = "";
-});
-$("btnResetData").addEventListener("click", () => {
-  if (confirm("Erase all data? This can't be undone.")) {
-    resetAllData(); renderGauge(); renderAnalytics(); loadSettings(); toast("Erased");
-  }
-});
+};
+$("btnErase").onclick = () => {
+  if (!confirm("Erase all entries and settings? This can't be undone.")) return;
+  resetAllData(); closeSheet(); render(); toast("All data erased");
+};
 
-// ── Utils ──
-function escHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
+// ── Toast ──
+let toastTimer = null;
+function toast(msg, actionLabel, action) {
+  $("toastMsg").textContent = msg;
+  const b = $("toastAction");
+  b.hidden = !actionLabel;
+  if (actionLabel) { b.textContent = actionLabel; b.onclick = () => { action(); hideToast(); }; }
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, actionLabel ? 5000 : 2200);
 }
+function hideToast() { $("toast").classList.remove("show"); }
 
-// ── Resume a pending payment ────────────────────────────────────
-// iOS often reloads the PWA when you switch to your UPI app and back;
-// re-open the "did you pay?" screen for any recent unresolved payment.
-function resumePendingIfAny() {
-  expireStalePendings();
-  const pending = getLatestPending();
-  if (pending && (!currentTxn || currentTxn.id !== pending.id || !$("paySheet").classList.contains("show"))) {
-    currentTxn = pending;
-    currentContact = pending.contactId ? getContacts().find(c => c.id === pending.contactId) || null : null;
-    presentSheet();
-    showWaiting(pending);
-  }
-  renderGauge();
-}
+// ── Coming back to the app (maybe on a new day) ──
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") resumePendingIfAny();
+  if (document.visibilityState !== "visible") return;
+  const t = today();
+  if (!sameDay(t, lastToday)) { if (sameDay(cursor, lastToday)) cursor = t; lastToday = t; }
+  if (!openSheetEl) render();
 });
 
 // ── Init ──
-if ("serviceWorker" in navigator)
-  window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
-
-loadSettings();
-fitAmount();
-requestAnimationFrame(() => resumePendingIfAny());
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
+const moved = migrateOldData();
+render("fade");
+if (moved) toast(`Moved ${moved} old payment${moved === 1 ? "" : "s"} into ${getConfig().splits.personal.name}`);
