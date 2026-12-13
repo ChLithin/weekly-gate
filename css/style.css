@@ -54,10 +54,18 @@ svg { display: block; }
 .m { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cur { font-family: var(--sans); font-weight: 500; font-size: .82em; margin-right: .04em; }
 
-#app { height: 100dvh; display: flex; flex-direction: column; }
+/* The top bar is fixed and solid, so the app reserves its height */
+#app { height: 100dvh; display: flex; flex-direction: column; padding-top: calc(44px + var(--safe-top)); }
 
 /* ── Navigation ── */
-.nav { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: var(--safe-top) 8px 0 4px; box-sizing: content-box; }
+/* iOS 26+ blurs the top edge of home-screen web apps unless a solid,
+   fixed, full-width bar sits there; the nav bar is that bar */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: space-between;
+  height: 44px; padding: var(--safe-top) 8px 0 4px; box-sizing: content-box;
+}
 .back { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 4px; color: var(--personal); font-size: 17px; }
 .back svg { width: 24px; height: 24px; }
 .back.gone { visibility: hidden; }
