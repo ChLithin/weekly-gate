@@ -111,7 +111,7 @@ function recentValues(field, kind, limit = 8) {
   return out.slice(0, limit);
 }
 
-// ── One-time move from the old Weekly Gate data ──
+// ── One-time move from the first version of the app (wg_* keys) ──
 function migrateOldData() {
   if (localStorage.getItem(KEY.MIGRATED)) return 0;
   let moved = 0;
@@ -137,11 +137,11 @@ function migrateOldData() {
 function getLastBackup() { const v = localStorage.getItem(KEY.BACKUP); return v ? new Date(v) : null; }
 function setLastBackup(d) { localStorage.setItem(KEY.BACKUP, d.toISOString()); }
 function exportData() {
-  return JSON.stringify({ app: "weekly-gate", version: 2, config: getConfig(), entries: getEntries(), exportedAt: new Date().toISOString() }, null, 2);
+  return JSON.stringify({ app: "tally", version: 2, config: getConfig(), entries: getEntries(), exportedAt: new Date().toISOString() }, null, 2);
 }
 function importData(json) {
   const d = JSON.parse(json);
-  if (!Array.isArray(d.entries)) throw new Error("Not a Weekly Gate backup");
+  if (!Array.isArray(d.entries)) throw new Error("Not a Tally backup");
   if (d.config) setConfig({ ...getConfig(), ...d.config });
   setEntries(d.entries.filter(e => e && e.ts && e.amount > 0 && ["food", "personal", "other"].includes(e.kind)));
 }

@@ -1,11 +1,11 @@
 {
-  "name": "Weekly Gate",
-  "short_name": "Weekly Gate",
+  "name": "Tally",
+  "short_name": "Tally",
   "description": "Daily spending log with a weekly budget",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0B0B0F",
+  "background_color": "#111114",
   "theme_color": "#0B0B0F",
   "orientation": "portrait",
   "icons": [
