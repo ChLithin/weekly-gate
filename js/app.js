@@ -295,6 +295,17 @@ $("scrim").onclick = closeSheet;
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeSheet);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 
+// Keep popups above the iPhone keyboard: --kb is how much of the screen it covers
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty("--kb", kb > 80 ? kb + "px" : "0px");
+  };
+  vv.addEventListener("resize", fit);
+  vv.addEventListener("scroll", fit);
+}
+
 // Drag a sheet down by its top bar to close it
 document.querySelectorAll(".sheet").forEach(sheet => {
   const handle = sheet.querySelector(".sheet-top");

@@ -158,7 +158,7 @@ button.mt:active { transform: scale(.97); }
 .add-btn.hide { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(24px); }
 
 /* ── Sheets ── */
-.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.6); opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); z-index: 10; }
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); z-index: 10; }
 .scrim.show { opacity: 1; pointer-events: auto; }
 .sheet {
   position: fixed; left: 0; right: 0; top: calc(var(--safe-top) + 10px); bottom: 0; z-index: 11;
@@ -169,7 +169,20 @@ button.mt:active { transform: scale(.97); }
   box-shadow: 0 -10px 30px rgba(0,0,0,.12);
 }
 .sheet.show { transform: none; }
-.sheet-top { position: sticky; top: 0; z-index: 2; background: #111111; padding: 6px 16px 0; margin: 0 -16px; touch-action: none; }
+.sheet.pop.show { transform: none; }
+/* Add and Pay: a bottom popup about three quarters tall, the day still showing above it.
+   --kb is the keyboard's height, so the popup rides up on top of it */
+.sheet.pop {
+  top: auto; bottom: var(--kb, 0px);
+  height: 76dvh; max-height: calc(100dvh - var(--kb, 0px) - var(--safe-top) - 10px);
+  border-radius: 26px 26px 0 0;
+  background: #151515; box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 -12px 40px rgba(0,0,0,.5);
+  transform: translateY(calc(100% + var(--kb, 0px) + 40px));
+  --card: #222222; --fill: rgba(255, 255, 255, 0.10);
+  padding-bottom: calc(24px + var(--safe-bottom));
+  transition: transform .42s var(--ease), bottom .25s var(--ease), max-height .25s var(--ease);
+}
+.sheet-top { position: sticky; top: 0; z-index: 2; background: inherit; padding: 6px 16px 0; margin: 0 -16px; touch-action: none; }
 .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--fill-2); margin: 0 auto 4px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; height: 48px; }
 .sheet-title { display: flex; flex-direction: column; align-items: center; }
