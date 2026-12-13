@@ -5,7 +5,7 @@ const DAY_MS = 86400000;
 
 // If a cached old page is paired with this newer script, reload once to fetch
 // matching files instead of failing silently.
-if (!$("entrySub") || !document.querySelector(".sheet-top")) {
+if (!$("entrySub") || !$("payRow") || !document.querySelector(".sheet-top")) {
   try {
     if (!sessionStorage.getItem("wg_reloaded")) { sessionStorage.setItem("wg_reloaded", "1"); location.reload(); }
   } catch { location.reload(); }
@@ -424,6 +424,8 @@ function openEntrySheet(rec) {
   $("fSplitFoodName").textContent = cfg.splits.food.name;
   $("fSplitPersonalName").textContent = cfg.splits.personal.name;
   $("btnDelete").hidden = !rec;
+  $("payRow").hidden = !!rec;
+  $("payHint").hidden = !!rec;
   $("btnSave").textContent = rec ? "Done" : "Save";
 
   syncForm();
@@ -504,17 +506,24 @@ document.querySelectorAll("#fKindSeg button").forEach(b => b.onclick = () => {
 });
 document.querySelectorAll("#fSplit .split").forEach(b => b.onclick = () => { form.split = b.dataset.split; syncForm(); });
 
-function save() {
+// Read the sheet into entry fields; shakes the amount and returns null if it's empty
+function collectForm() {
   const amount = formAmount();
   if (!amount) {
     $("fAmount").focus();
     if (!REDUCED) $("fAmountWrap").animate([{ transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(-4px)" }, { transform: "none" }], { duration: 300 });
-    return;
+    return null;
   }
   const [hh, mm] = ($("fTime").value || "12:00").split(":").map(Number);
   const when = new Date(form.day); when.setHours(hh || 0, mm || 0, 0, 0);
-  const data = { ts: when.toISOString(), amount, kind: formKey(), tag: $("fTag").value.trim(), to: $("fTo").value.trim() };
   if (form.kind === "weekly") lastSplit = form.split;
+  return { ts: when.toISOString(), amount, kind: formKey(), tag: $("fTag").value.trim(), to: $("fTo").value.trim() };
+}
+
+function save() {
+  const data = collectForm();
+  if (!data) return;
+  const amount = data.amount, when = new Date(data.ts);
   const wasEdit = !!form.editing;
   const rec = wasEdit ? updateEntry(form.editing.id, data) : addEntry(data);
   closeSheet();
@@ -530,6 +539,8 @@ function save() {
   }
 }
 $("btnSave").onclick = save;
+$("btnLogOnly").onclick = save;
+$("btnScanPay").onclick = () => { const data = collectForm(); if (data) startScanPay(data); };
 
 $("btnDelete").onclick = () => {
   if (!form.editing) return;

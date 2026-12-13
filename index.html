@@ -10,7 +10,7 @@
 <title>Weekly Gate</title>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icons/icon-192.png"/>
-<link rel="stylesheet" href="css/style.css?v=5"/>
+<link rel="stylesheet" href="css/style.css?v=6"/>
 </head>
 <body>
 <div id="app">
@@ -71,6 +71,15 @@
     <button data-split="personal" class="split personal"><span class="dot"></span><span class="split-name" id="fSplitPersonalName"></span><span class="split-left" id="fSplitPersonalLeft"></span></button>
   </div>
 
+  <div class="pay-row" id="payRow">
+    <button class="act" id="btnLogOnly">Just log it</button>
+    <button class="act primary" id="btnScanPay">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/></svg>
+      Scan &amp; pay
+    </button>
+  </div>
+  <p class="pay-hint" id="payHint">Paid somewhere else already? Use <b>Just log it</b>.</p>
+
   <p class="other-note" id="fOtherNote" hidden>Counts in your day and month totals, not in the weekly budget.</p>
 
   <label class="field-label" for="fTag">What <span class="opt">optional</span></label>
@@ -125,9 +134,59 @@
   </div>
 </section>
 
+<!-- QR scanner -->
+<div class="scanner" id="scanner" hidden role="dialog" aria-modal="true" aria-label="Scan a UPI QR code">
+  <video id="scanVideo" playsinline muted autoplay></video>
+  <div class="scan-shade"><div class="scan-frame"><i></i><i></i><i></i><i></i></div></div>
+  <div class="scan-top">
+    <button class="scan-btn" id="btnScanClose">Cancel</button>
+    <span class="scan-amt" id="scanAmt"></span>
+    <span class="scan-spacer"></span>
+  </div>
+  <div class="scan-bottom">
+    <p class="scan-status" id="scanStatus" aria-live="polite"></p>
+    <button class="scan-btn wide" id="btnScanPhoto">Choose QR from Photos</button>
+  </div>
+  <input type="file" id="scanFile" accept="image/*" hidden/>
+</div>
+
+<!-- Pay: pick an app, then confirm on return -->
+<section class="sheet" id="paySheet" aria-modal="true" role="dialog" aria-labelledby="payTitle">
+  <div class="sheet-top">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <button class="text-btn" id="btnPayBack">Rescan</button>
+      <div class="sheet-title"><h2 id="payTitle">Pay</h2></div>
+      <span class="head-spacer"></span>
+    </div>
+  </div>
+
+  <div class="pay-summary">
+    <div class="pay-amt" id="payAmt"></div>
+    <div class="pay-to" id="payTo"></div>
+    <div class="pay-vpa" id="payVpa"></div>
+  </div>
+  <p class="pay-note" id="payNote" hidden></p>
+
+  <div id="payConfirm">
+    <div class="group-label">Pay with</div>
+    <div class="group" id="payApps"></div>
+    <p class="note">The app opens with the payee and amount filled in. You approve it there with your PIN, then come back here.</p>
+  </div>
+
+  <div id="payWait" hidden>
+    <h3 class="wait-q">Did the payment go through?</h3>
+    <button class="big-btn primary" id="btnPaidYes">Yes, paid. Log it</button>
+    <button class="big-btn" id="btnPaidNo">No, it didn't go through</button>
+    <button class="link-btn" id="btnPayAgain"></button>
+    <p class="pay-hint center" id="payWaitHint"></p>
+  </div>
+</section>
+
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAction" hidden></button></div>
 
-<script src="js/storage.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/storage.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
+<script src="js/pay.js?v=6"></script>
 </body>
 </html>
