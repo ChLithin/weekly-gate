@@ -41,16 +41,23 @@ let cursor = today();      // the day being looked at (month/year use its month/
 let lastToday = today();
 
 // ── Navigation ──
-// Day view moves day by day. Month and Year views scroll continuously, like
-// iPhone Calendar: Day "‹ December" → months, Month "‹ 2026" → years.
-let selDay = null;         // day you came from, ringed in the month grid
-let visibleMonth = null;   // month at the top of the month list (for the back label)
+// One day, month or year at a time. ‹ › and swiping move within the level;
+// the back button zooms out (Day → Month → Year) like iPhone Calendar.
+let selDay = null;   // the day you came from, ringed in the month grid
 function clampToToday(d) { return d > today() ? today() : d; }
-function canGoNext() { return mode === "day" && cursor < today(); }
+function canGoNext() {
+  const t = today();
+  if (mode === "day") return cursor < t;
+  if (mode === "month") return cursor.getFullYear() < t.getFullYear() || (cursor.getFullYear() === t.getFullYear() && cursor.getMonth() < t.getMonth());
+  return cursor.getFullYear() < t.getFullYear();
+}
 function step(dir) {
-  if (mode !== "day") return;
   if (dir > 0 && !canGoNext()) return nudge(dir);
-  cursor = clampToToday(addDays(cursor, dir));
+  const d = new Date(cursor);
+  if (mode === "day") d.setDate(d.getDate() + dir);
+  else if (mode === "month") { d.setDate(1); d.setMonth(d.getMonth() + dir); }
+  else { d.setDate(1); d.setMonth(0); d.setFullYear(d.getFullYear() + dir); }
+  cursor = clampToToday(startOfDay(d));
   render(dir > 0 ? "slide-l" : "slide-r");
 }
 function nudge(dir) {
@@ -72,7 +79,7 @@ $("btnNext").onclick = () => step(1);
 $("btnToday").onclick = () => { cursor = today(); mode = "day"; render("fade"); };
 $("btnUp").onclick = () => {
   if (mode === "day") { selDay = cursor; setMode("month"); }
-  else if (mode === "month") { if (visibleMonth) cursor = clampToToday(visibleMonth); setMode("year"); }
+  else if (mode === "month") setMode("year");
 };
 document.addEventListener("keydown", e => {
   if (openSheetEl || e.target.matches("input, select, textarea")) return;
@@ -80,50 +87,26 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") step(1);
 });
 
-// Swipe left/right moves through days (Month and Year scroll up and down)
+// Swipe left/right to move through days, months or years
 (() => {
   let x0 = null, y0 = 0;
   const v = $("view");
   v.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   v.addEventListener("touchend", e => {
-    if (x0 === null || mode !== "day") { x0 = null; return; }
+    if (x0 === null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
   }, { passive: true });
 })();
 
-// While scrolling the month list, keep the back label on the year at the top
-let scrollRAF = 0;
-$("view").addEventListener("scroll", () => {
-  if (mode !== "month" || scrollRAF) return;
-  scrollRAF = requestAnimationFrame(() => {
-    scrollRAF = 0;
-    const v = $("view"), line = v.scrollTop + 70;
-    let top = null;
-    for (const sec of v.querySelectorAll(".mon")) { if (sec.offsetTop <= line) top = sec; else break; }
-    if (!top) return;
-    const [yy, mm] = top.dataset.mon.split("-").map(Number);
-    visibleMonth = new Date(yy, mm, 1);
-    $("upLabel").textContent = String(yy);
-  });
-}, { passive: true });
-
 // ── Render ──
 function render(anim, flashId) {
   renderHeader();
   const v = $("view");
-  v.innerHTML = mode === "day" ? dayHTML() : mode === "month" ? monthsHTML() : yearsHTML();
+  v.innerHTML = mode === "day" ? dayHTML() : mode === "month" ? monthHTML() : yearHTML();
   if (anim && !REDUCED) { v.classList.remove("slide-l", "slide-r", "fade"); void v.offsetWidth; v.classList.add(anim); }
-  if (mode === "day") { if (anim) v.scrollTop = 0; }
-  else if (anim) {
-    // Open the list at the month / year being looked at
-    const sel = mode === "month" ? `[data-mon="${cursor.getFullYear()}-${cursor.getMonth()}"]` : `[data-year="${cursor.getFullYear()}"]`;
-    const sec = v.querySelector(sel);
-    const sticky = mode === "month" ? v.querySelector(".wkdays").offsetHeight : 0;
-    v.scrollTop = sec ? sec.offsetTop - sticky : 0;
-    visibleMonth = mode === "month" ? new Date(cursor.getFullYear(), cursor.getMonth(), 1) : null;
-  }
+  if (anim) v.scrollTop = 0;
   if (flashId) {
     const row = v.querySelector(`[data-edit="${CSS.escape(flashId)}"]`);
     if (row) { row.classList.add("flash"); row.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" }); }
@@ -135,17 +118,23 @@ function render(anim, flashId) {
 
 function renderHeader() {
   const t = today();
-  const y = cursor.getFullYear();
-  let up = "", main = "", sub = "";
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  let up = "", main, sub;
   if (mode === "day") {
-    up = MONTHS[cursor.getMonth()];
+    up = MONTHS[m];
     main = sameDay(cursor, t) ? "Today" : sameDay(cursor, addDays(t, -1)) ? "Yesterday" : weekdayLong(cursor);
     sub = cursor.toLocaleDateString("en-IN", { day: "numeric", month: "long", ...(y !== thisYear() && { year: "numeric" }) });
     if (main === "Today" || main === "Yesterday") sub = weekdayLong(cursor) + ", " + sub;
   } else if (mode === "month") {
     up = String(y);
+    main = MONTHS[m];
+    const total = sum(entriesBetween(new Date(y, m, 1), new Date(y, m + 1, 1)));
+    sub = (y !== thisYear() ? y + " · " : "") + (total ? fmt(total) + " spent" : "Nothing spent");
+  } else {
+    main = String(y);
+    const total = sum(entriesBetween(new Date(y, 0, 1), new Date(y + 1, 0, 1)));
+    sub = total ? fmt(total) + " spent" : "Nothing spent";
   }
-  $("app").classList.toggle("cal", mode !== "day");
   $("upLabel").textContent = up;
   $("btnUp").classList.toggle("gone", mode === "year");
   $("btnUp").setAttribute("aria-label", up ? "Show " + up : "");
@@ -221,11 +210,6 @@ function dayTotals() {
   }
   return m;
 }
-function firstEntryDate() {
-  let min = null;
-  for (const e of getEntries()) { const d = new Date(e.ts); if (!min || d < min) min = d; }
-  return min;
-}
 // Short amounts for small spaces: 580, 1.2k, 1.5L
 const fmtK = n => n >= 100000 ? (n / 100000).toFixed(1).replace(/\.0$/, "") + "L"
   : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(n));
@@ -234,81 +218,50 @@ function weekdayInitials(cfg) {
   return [...Array(7)].map((_, i) => new Date(2023, 0, 1 + ((cfg.weekStartDay + i) % 7)).toLocaleDateString("en-IN", { weekday: "narrow" }));
 }
 
-// ── Month view: months one after another, each a calendar grid ──
-function monthsHTML() {
-  const cfg = getConfig(), t = today(), totals = dayTotals(), first = firstEntryDate();
-  let start = new Date(t.getFullYear(), t.getMonth() - 2, 1);
-  if (first && first < start) start = new Date(first.getFullYear(), first.getMonth(), 1);
-  if (cursor < start) start = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const last = new Date(t.getFullYear(), t.getMonth() + 2, 1); // two months ahead, so this month can sit at the top
-  let html = `<div class="wkdays" aria-hidden="true">${weekdayInitials(cfg).map(l => `<span>${l}</span>`).join("")}</div>`;
-  for (let m = start; m <= last; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) html += monthGridHTML(m, cfg, t, totals);
-  return html;
-}
-
-function monthGridHTML(m, cfg, t, totals) {
-  const y = m.getFullYear(), mo = m.getMonth();
+// ── Month: one calendar grid, each day's spending under its date ──
+function monthHTML() {
+  const cfg = getConfig(), t = today(), totals = dayTotals();
+  const y = cursor.getFullYear(), mo = cursor.getMonth();
+  const first = new Date(y, mo, 1);
   const days = new Date(y, mo + 1, 0).getDate();
-  const lead = (m.getDay() - cfg.weekStartDay + 7) % 7;
-  let total = 0, cells = "";
+  const lead = (first.getDay() - cfg.weekStartDay + 7) % 7;
+  let cells = "";
   for (let i = 0; i < lead; i++) cells += `<span class="cell blank"></span>`;
   for (let d = 1; d <= days; d++) {
     const date = new Date(y, mo, d);
     const amt = totals.get(date.getTime()) || 0;
-    total += amt;
     const fut = date > t;
-    const cls = ["cell", sameDay(date, t) && "today", selDay && sameDay(date, selDay) && !sameDay(date, t) && "sel", fut && "fut"].filter(Boolean).join(" ");
+    const cls = ["cell", sameDay(date, t) && "today", selDay && sameDay(date, selDay) && !sameDay(date, t) && "sel", fut && "fut", amt && "has"].filter(Boolean).join(" ");
     cells += fut
       ? `<span class="${cls}"><span class="cn">${d}</span><span class="ca"></span></span>`
       : `<button class="${cls}" data-day="${date.getTime()}" aria-label="${esc(fmtDay(date))}${amt ? ", " + esc(fmt(amt)) : ", nothing spent"}"><span class="cn">${d}</span><span class="ca">${amt ? fmtK(amt) : ""}</span></button>`;
   }
-  const isCur = y === t.getFullYear() && mo === t.getMonth();
-  return `<section class="mon" data-mon="${y}-${mo}">
-    <div class="mon-head"><span class="mon-name${isCur ? " cur" : ""}">${MONTHS[mo]}${y !== thisYear() ? ` <span class="mon-y">${y}</span>` : ""}</span>
-      <span class="mon-total">${total ? money(total) : ""}</span></div>
+  // Fill the last row so the grid keeps its shape
+  const used = lead + days;
+  for (let i = used; i < Math.ceil(used / 7) * 7; i++) cells += `<span class="cell blank"></span>`;
+  return `<div class="cal">
+    <div class="wkdays" aria-hidden="true">${weekdayInitials(cfg).map(l => `<span>${l}</span>`).join("")}</div>
     <div class="grid">${cells}</div>
-  </section>`;
+  </div>`;
 }
 
-// ── Year view: years one after another, each 12 mini months ──
-function yearsHTML() {
-  const cfg = getConfig(), t = today(), totals = dayTotals(), first = firstEntryDate();
-  const y0 = Math.min(first ? first.getFullYear() : t.getFullYear(), cursor.getFullYear(), t.getFullYear());
-  let max = 0; totals.forEach(v => { if (v > max) max = v; });
-  let html = "";
-  for (let y = y0; y <= t.getFullYear(); y++) {
-    let yTotal = 0;
-    const minis = MONTHS.map((name, mo) => {
-      const first = new Date(y, mo, 1);
-      const fut = first > t;
-      const days = new Date(y, mo + 1, 0).getDate();
-      const lead = (first.getDay() - cfg.weekStartDay + 7) % 7;
-      let mTotal = 0, cells = "";
-      for (let i = 0; i < lead; i++) cells += `<span></span>`;
-      for (let d = 1; d <= days; d++) {
-        const date = new Date(y, mo, d);
-        const amt = totals.get(date.getTime()) || 0;
-        mTotal += amt;
-        if (sameDay(date, t)) cells += `<span class="t">${d}</span>`;
-        else if (amt) {
-          const a = 0.22 + 0.78 * Math.min(1, amt / max);
-          cells += `<span class="h${a > 0.6 ? " hi" : ""}" style="--a:${a.toFixed(2)}">${d}</span>`;
-        } else cells += `<span>${d}</span>`;
-      }
-      yTotal += mTotal;
-      const isCur = y === t.getFullYear() && mo === t.getMonth();
-      const inner = `<div class="mini-name${isCur ? " cur" : ""}">${name.slice(0, 3)}</div>
-        <div class="mini-total">${mTotal ? "₹" + fmtK(mTotal) : ""}</div>
-        <div class="mini-grid">${cells}</div>`;
-      return fut ? `<div class="mini fut" aria-hidden="true">${inner}</div>`
-        : `<button class="mini" data-month="${y}-${mo}" aria-label="${name} ${y}${mTotal ? ", " + esc(fmt(mTotal)) : ""}">${inner}</button>`;
-    }).join("");
-    html += `<section class="yr" data-year="${y}">
-      <div class="yr-head"><span class="yr-name${y === t.getFullYear() ? " cur" : ""}">${y}</span><span class="yr-total">${yTotal ? money(yTotal) : ""}</span></div>
-      <div class="yr-grid">${minis}</div>
-    </section>`;
-  }
-  return html;
+// ── Year: twelve month tiles with what you spent ──
+function yearHTML() {
+  const t = today(), y = cursor.getFullYear();
+  const byMonth = Array(12).fill(0);
+  for (const e of entriesBetween(new Date(y, 0, 1), new Date(y + 1, 0, 1))) byMonth[new Date(e.ts).getMonth()] += e.amount;
+  const max = Math.max(1, ...byMonth);
+  const tiles = MONTHS.map((name, mo) => {
+    const fut = new Date(y, mo, 1) > t;
+    const cur = y === t.getFullYear() && mo === t.getMonth();
+    const amt = byMonth[mo];
+    const inner = `<span class="mt-name">${name.slice(0, 3)}</span>
+      <span class="mt-amt${amt ? "" : " none"}">${amt ? money(amt) : "—"}</span>
+      <span class="mt-bar"><i style="width:${amt ? Math.max(6, amt / max * 100) : 0}%"></i></span>`;
+    return fut ? `<div class="mt fut" aria-hidden="true">${inner}</div>`
+      : `<button class="mt${cur ? " cur" : ""}" data-month="${y}-${mo}" aria-label="${name}${amt ? ", " + esc(fmt(amt)) : ", nothing spent"}">${inner}</button>`;
+  }).join("");
+  return `<div class="months">${tiles}</div>`;
 }
 
 // Taps inside the view
