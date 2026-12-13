@@ -251,12 +251,7 @@ $("btnPaidYes").onclick = () => {
   cursor = startOfDay(when);
   if (mode !== "day") setMode("day", null);
   render(null, rec.id);
-  if (p.data.kind === "other") toast(`Paid and logged ${fmt(p.data.amount)}`);
-  else {
-    const left = weekBudget(when)[p.data.kind].left;
-    const name = getConfig().splits[p.data.kind].name;
-    toast(left < 0 ? `Paid and logged · ${name} is ${fmt(-left)} over` : `Paid and logged · ${fmt(left)} left in ${name}`);
-  }
+  loggedToast("Paid and logged", p.data);
 };
 $("btnPaidNo").onclick = () => {
   clearPending();
