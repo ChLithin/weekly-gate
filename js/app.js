@@ -381,7 +381,6 @@ function openEntrySheet(rec) {
 
   syncForm();
   showSheet($("entrySheet"));
-  if (!rec) $("fAmount").focus(); // must be in the tap handler for iOS to raise the keyboard
 }
 
 function formAmount() { const n = parseFloat($("fAmount").value); return n > 0 ? Math.round(n * 100) / 100 : 0; }
@@ -434,6 +433,8 @@ $("fAmount").addEventListener("input", () => {
   $("fAmount").value = v.slice(0, 9);
   syncForm();
 });
+// The number pad opens only when you tap the amount (anywhere on its row)
+document.querySelector("#entrySheet .amount").addEventListener("click", () => $("fAmount").focus());
 $("fAmount").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("fTag").focus(); } });
 $("fTag").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
 $("fTo").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
