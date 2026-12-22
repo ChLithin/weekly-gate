@@ -22,21 +22,16 @@ Runs as a home-screen app on iPhone (a PWA): no App Store, no account.
 
 In the Add sheet, after the amount:
 
+- **Pay in BHIM**: opens BHIM. Pay there as you normally do (scan, UPI ID,
+  contact). When you come back, Tally asks whether it went through; *Yes*
+  logs it with the amount and category you entered.
+- **Other app**: the same with PhonePe, Google Pay or Paytm.
 - **Just log it**: for things you paid elsewhere (Amazon, Swiggy, a friend).
-- **Scan & pay**: opens the camera. Scan a UPI QR (or pick a screenshot from
-  Photos), choose BHIM, PhonePe, Google Pay or another UPI app, and it opens
-  with the payee and amount filled in. You approve with your PIN there.
-  When you come back, the app asks whether it went through; *Yes* logs it.
 
-Notes:
-- If the QR has its own amount, that amount is used.
-- Some shop QRs are signed; those are passed on unchanged, so you type the
-  amount in the UPI app yourself.
-- BHIM on iPhone may refuse payment links to personal UPI IDs, and PhonePe
-  may decline them "for security reasons". Shop (merchant) QRs are more
-  likely to work. If one app refuses, try another from the list.
-- The app never sees whether the payment succeeded; it only logs what you
-  confirm.
+Tally only opens the app; it doesn't pass the payee or amount. Payment
+requests with those filled in were often declined by banks, while paying
+directly in the app works. Tally never sees whether a payment succeeded; it
+only logs what you confirm.
 
 ## Your data
 
@@ -77,7 +72,7 @@ weekly-gate/
 ├── js/
 │   ├── storage.js     — entries, settings, week math, backup
 │   ├── app.js          — views, add/edit sheet, settings
-│   └── pay.js          — Scan & pay: QR scanner, UPI app links, confirm
+│   └── pay.js          — open a UPI app, then confirm and log on return
 └── icons/             — home-screen icon
 ```
 
