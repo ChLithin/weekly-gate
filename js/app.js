@@ -5,7 +5,7 @@ const DAY_MS = 86400000;
 
 // If a cached old page is paired with this newer script, reload once to fetch
 // matching files instead of failing silently.
-if (!$("fCats") || !$("payRow") || !$("btnUp")) {
+if (!$("fCats") || !$("btnPayBhim") || !$("btnUp")) {
   try {
     if (!sessionStorage.getItem("wg_reloaded")) { sessionStorage.setItem("wg_reloaded", "1"); location.reload(); }
   } catch { location.reload(); }
@@ -373,6 +373,7 @@ function openEntrySheet(rec) {
   $("cPersonalName").textContent = cfg.splits.personal.name;
 
   $("payRow").hidden = !!rec;
+  $("otherApps").hidden = true; $("btnOtherApp").classList.remove("on"); $("btnOtherApp").setAttribute("aria-expanded", "false");
   $("editRow").hidden = !rec;
   $("btnDelete").hidden = !rec;
   const showMore = !!(rec && rec.to);
@@ -484,7 +485,17 @@ function save() {
 }
 $("btnLogOnly").onclick = save;
 $("btnSaveEdit").onclick = save;
-$("btnScanPay").onclick = () => { const data = collectForm(); if (data) startScanPay(data); };
+$("btnPayBhim").onclick = () => { const data = collectForm(); if (data) payWith("bhim", data); };
+$("btnOtherApp").onclick = () => {
+  const open = $("otherApps").hidden;
+  $("otherApps").hidden = !open;
+  $("btnOtherApp").setAttribute("aria-expanded", open);
+  $("btnOtherApp").classList.toggle("on", open);
+};
+$("otherApps").onclick = e => {
+  const b = e.target.closest("[data-app]"); if (!b) return;
+  const data = collectForm(); if (data) payWith(b.dataset.app, data);
+};
 
 $("btnDelete").onclick = () => {
   if (!form.editing) return;
